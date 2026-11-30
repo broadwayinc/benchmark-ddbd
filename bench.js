@@ -73,7 +73,7 @@ async function main() {
                 parts.push(`${l.name} ${quantile(t, 0.5).toFixed(2)} (${quantile(t, 0.95).toFixed(1)})${bad[j] ? ` ${bad[j]} DIFFERENT` : ""}`);
             });
             out.cells.push(cell);
-            console.log(`num ${cond === "lt" ? "<" : ">"} X, reads ${(share * 100).toFixed(1).replace(/\.0$/, "")}%, ${cell.avg_rows.toFixed(0)} rows | ${parts.join(" | ")}`);
+            console.log(`num ${cond === "lt" ? "<" : ">"} X, ${level === 0 ? "public  " : "access " + level}, ${cell.avg_rows.toFixed(0)} rows | ${parts.join(" | ")}`);
         }
     }
     fs.writeFileSync(path.join(C.DATA, "bench-results.json"), JSON.stringify(out, null, 1));

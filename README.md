@@ -38,13 +38,15 @@ The **Mode** switch on the screen picks who sends the queries.
   compares the databases alone. It reaches PostgreSQL and MongoDB through their own connections, and DDBD,
   by the switch on its lane, over its **Socket** (the default: no HTTP, like the others) or over **HTTP**.
 
-The benchmark needs **DDBD 0.4.2 or newer**:
+The benchmark needs **DDBD 0.4.3 or newer**:
 
 - The page (port 5173) and DDBD (port 17400) are different addresses to a browser, so DDBD must allow the
   page with its `cors_origins` setting.
 - The socket is DDBD's user API without HTTP: one connection is one signed-in user, each request and
   answer is one line of JSON, read and written with Node's built-in `net` module (`lib/ddbdsocket.js`),
   no extra package.
+- Public records (the screen's default): a query that names level `00` is answered with no sign-in, no session
+  lookup and no record check, so DDBD reads them on the same terms as PostgreSQL and MongoDB.
 
 `npm start` writes both into `data/ddbd/ddbd.toml` before it starts DDBD: the screen's addresses
 (`http://localhost:5173` and `http://127.0.0.1:5173`) and the socket on `127.0.0.1:17403`. Open the screen
@@ -70,14 +72,14 @@ Check: `node --version` prints `v18` or higher, and `which node npm` shows `/usr
 Linux path. In WSL, a path starting with `/mnt/c/` is the Windows Node.js: install the Linux one as above,
 then run `hash -r`.
 
-### DDBD 0.4.2 or later
+### DDBD 0.4.3 or later
 
 | | |
 |---|---|
 | macOS | `brew install broadwayinc/ddbd/ddbd` (later: `brew upgrade ddbd`) |
 | Linux | `curl -fsSL https://cdn.broadwayinc.com/get/ddbd/v1 \| sudo sh` (installs `/usr/local/bin/ddbd`; run it again to upgrade) |
 
-Check: `ddbd version` prints `ddbd 0.4.2` or higher. To use another build, for example one not released yet,
+Check: `ddbd version` prints `ddbd 0.4.3` or higher. To use another build, for example one not released yet,
 set `DDBD_BIN=/path/to/ddbd` when you run the commands below.
 
 ### PostgreSQL 14 or later
@@ -170,25 +172,36 @@ DDBD needs no index set-up: the writer names the index (`num`) and the tag when 
 
 ## What to expect
 
-Measured with DDBD 0.4.2, PostgreSQL 16.2 and MongoDB 8.0.4 on a 2-CPU Linux machine. A laptop gives other
+Measured with DDBD 0.4.3, PostgreSQL 16.2 and MongoDB 8.0.4 on a 2-CPU Linux machine. A laptop gives other
 times; run the screen and `npm run bench` there before quoting numbers.
 
 - **Serverless, DDBD Direct**: DDBD answers the page itself, while PostgreSQL and MongoDB answer through the
-  app server, so DDBD usually finishes first. In the 1% visitor race it was about 1.2 times faster than both
-  PostgreSQL lanes.
+  app server, so DDBD usually finishes first. In a Public race of 200 queries it was about 1.1 times faster
+  than PostgreSQL and MongoDB.
 - **The same route for everyone** (Serverless with DDBD via the app server, or Server mode with DDBD over
   its socket): DDBD and PostgreSQL are close. Median times for a page of 50 records, `npm run bench`, the
   databases taking turns (number above X / below X):
 
-  | Visitor may read | DDBD socket | DDBD HTTP | PostgreSQL typical | PostgreSQL expert | MongoDB typical | MongoDB expert |
+  | Records | DDBD socket | DDBD HTTP | PostgreSQL typical | PostgreSQL expert | MongoDB typical | MongoDB expert |
   |---|---|---|---|---|---|---|
-  | 0.1% | 1.74 / 1.75 | 2.36 / 2.47 | 1.57 / 1.48 | 1.37 / 1.31 | 3.01 / 2.80 | 3.12 / 2.79 |
-  | 1% | 1.66 / 1.67 | 2.44 / 2.38 | 2.09 / 1.98 | 1.51 / 1.42 | 3.86 / 3.61 | 3.97 / 3.45 |
-  | 10% | 1.88 / 1.90 | 2.62 / 2.57 | 1.59 / 1.43 | 1.73 / 1.59 | 4.47 / 4.08 | 4.99 / 4.46 |
-  | 100% | 1.68 / 2.00 | 2.37 / 2.68 | 1.37 / 1.54 | 1.62 / 1.82 | 2.68 / 2.90 | 4.68 / 5.25 |
+  | Public | 2.46 / 2.30 | 3.59 / 2.93 | 2.47 / 2.05 | 2.39 / 1.97 | 4.31 / 3.60 | 4.55 / 3.63 |
+  | Access 1 | 3.26 / 2.62 | 4.80 / 4.14 | 4.18 / 3.75 | 3.54 / 2.82 | 7.28 / 6.33 | 7.52 / 6.44 |
+  | Access 2 | 2.82 / 2.13 | 4.47 / 2.93 | 2.92 / 2.13 | 3.14 / 2.37 | 7.30 / 5.16 | 8.06 / 5.47 |
+  | Access 3 | 2.29 / 2.42 | 3.47 / 3.31 | 2.26 / 2.27 | 2.89 / 2.74 | 3.93 / 3.80 | 7.19 / 7.03 |
 
-  Over its socket DDBD answers 0.6 to 0.8 ms sooner than over HTTP. It beats MongoDB in every case and
-  PostgreSQL's typical query when the visitor may read 1%, and is within 0.2 to 0.5 ms of PostgreSQL elsewhere.
+  Over its socket DDBD answers about 1 ms sooner than over HTTP. At Public, where nobody checks anything, DDBD
+  and PostgreSQL answer in about the same time and MongoDB takes about 1.7 times as long. At Access 1 to 3 DDBD
+  also checks the session and every record, and still beats MongoDB everywhere and PostgreSQL's typical query
+  at Access 1; elsewhere it is within about 0.3 ms of PostgreSQL. (This machine was busy during the run, so
+  all times are higher than on a quiet one; the databases take turns, so they are compared fairly.)
+- **What each database checks**: on every request DDBD itself checks who is asking (the session or agent key,
+  and the caller's level) and whether each record may be read by them, and its times include both. PostgreSQL
+  and MongoDB check neither: the app connects once with one database account, checks the visitor itself and
+  adds the access rule (`level <= L`) to every query.
+- **Public** (the default): the records at level 0, which anyone may read. DDBD answers a query that names level
+  `00` with no sign-in, no session lookup and no record check (DDBD 0.4.3 or newer); PostgreSQL and MongoDB read
+  them with one plain query on `level = 0`. Nothing is checked anywhere, so this is the like-for-like comparison.
+  Access 1 to 3 are a visitor signed in at that level, where DDBD's times include its checks.
 - **The queries**: DDBD's is the same short JSON query for every visitor and needs no index set-up. The
   expert SQL needs one sub-query per access level the visitor may read, and must list every level in use.
   The screen shows each lane's query with its length.
@@ -213,7 +226,7 @@ $ npm run bench -- 1000
 | `No data set in .../data. Run "npm run setup" first.` | run `npm run setup` |
 | `DDBD was not found` / `PostgreSQL was not found` / `MongoDB was not found` | install it (section 1), or set `DDBD_BIN`, `PG_BIN` or `MONGOD_BIN` |
 | `Port 17400, meant for DDBD, is used by another program` | stop that program, or set another port (`DDBD_PORT`, `PG_PORT`, `MONGO_PORT`) |
-| `DDBD 0.4.0 is too old for this benchmark: it needs DDBD 0.4.2 or newer` when starting | install DDBD 0.4.2 or newer (section 1), or point `DDBD_BIN` at a 0.4.2 build |
+| `DDBD 0.4.2 is too old for this benchmark: it needs DDBD 0.4.3 or newer` when starting | install DDBD 0.4.3 or newer (section 1), or point `DDBD_BIN` at a 0.4.3 build |
 | On the screen: `This page could not reach DDBD at http://127.0.0.1:17400/v1` | DDBD is older than 0.4.2, or the screen was opened at another address than `http://localhost:5173` or `http://127.0.0.1:5173` |
 | A database's log | `data/ddbd.log`, `data/postgres.log`, `data/mongod.log` |
 

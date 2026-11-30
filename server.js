@@ -243,14 +243,15 @@ async function main() {
 
     console.log("Starting the databases...");
     const started = await P.startAll((line) => console.log("  " + line));
-    // DDBD 0.4.2 or newer: browser access (cors_origins) and the socket the app server and Server mode use
+    // DDBD 0.4.3 or newer: browser access (cors_origins), the socket the app server and Server mode use (0.4.2),
+    // and public records read with no sign-in (0.4.3)
     const dbVersions = await versions();
     const [maj, min, pat] = String(dbVersions.ddbd).split(".").map(Number);
-    if (!(maj > 0 || min > 4 || (min === 4 && pat >= 2))) {
+    if (!(maj > 0 || min > 4 || (min === 4 && pat >= 3))) {
         await P.stopAll(started);
         throw new Error(
-            `DDBD ${dbVersions.ddbd} is too old for this benchmark: it needs DDBD 0.4.2 or newer (browser access and the socket).\n` +
-                `Install it (see "1. Install" in README.md), or point DDBD_BIN at a 0.4.2 build.`,
+            `DDBD ${dbVersions.ddbd} is too old for this benchmark: it needs DDBD 0.4.3 or newer (browser access, the socket and public records).\n` +
+                `Install it (see "1. Install" in README.md), or point DDBD_BIN at a 0.4.3 build.`,
         );
     }
 

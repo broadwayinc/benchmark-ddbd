@@ -22,10 +22,10 @@ let describes = null;
 let run = null;
 const ui = {};
 
-// The screen's defaults: 100 records per query, 500 queries per lane, a visitor who may read 1%, Serverless.
-const DEFAULTS = { tag: "A", cond: "gt", level: 1, count: 500, limit: 100, typical: "pg", expert: "pg", mode: "serverless", ddbdVia: "direct", ddbd: "socket" };
-// v3: the defaults changed, so a browser that used the screen before starts again from them
-const STORE = "ddbd-bench-params-v3";
+// The screen's defaults: 100 records per query, 500 queries per lane, public records, Serverless.
+const DEFAULTS = { tag: "A", cond: "gt", level: 0, count: 500, limit: 100, typical: "pg", expert: "pg", mode: "serverless", ddbdVia: "direct", ddbd: "socket" };
+// v4: the defaults changed, so a browser that used the screen before starts again from them
+const STORE = "ddbd-bench-params-v4";
 
 const params = (() => {
     // ddbdVia: how the page reaches DDBD in Serverless mode; ddbd: how the server reaches it in Server mode
@@ -70,12 +70,13 @@ function lanePath(key) {
 // the request the page itself sends to DDBD in serverless mode
 function ddbdFetchText(d) {
     const body = d.text.split("\n").slice(1).map((l, i) => (i ? "  " + l : l)).join("\n");
+    const pub = params.level === 0;
     return [
         `// sent by this page straight to DDBD,`,
-        `// signed in as the visitor`,
+        pub ? `// public records: no sign-in, no token` : `// signed in as the visitor`,
         `fetch("http://127.0.0.1:${info.ddbd_port}/v1/getRecords", {`,
         `  method: "POST",`,
-        `  headers: { Authorization: "Bearer " + token },`,
+        ...(pub ? [] : [`  headers: { Authorization: "Bearer " + token },`]),
         `  body: JSON.stringify(${body})`,
         `})`,
     ].join("\n");
@@ -115,6 +116,8 @@ function shareOf(level) {
     return info.levels.filter((l) => l.level <= level).reduce((a, l) => a + l.share, 0);
 }
 const pct = (s) => (s * 100).toFixed(1).replace(/\.0$/, "") + "%";
+// level 0 is public: anyone reads it, with no sign-in; above it, a visitor signed in at that level
+const levelName = (l) => (Number(l) === 0 ? "Public" : `Access ${Number(l)}`);
 
 function scopeText() {
     const c = info.counts[params.tag] || {};
@@ -122,9 +125,13 @@ function scopeText() {
     let readable = 0;
     for (const [lvl, n] of Object.entries(c)) if (Number(lvl) <= params.level) readable += n;
     const lv = String(params.level).padStart(2, "0");
+    $("#readable").textContent = params.level === 0 ? "that are public" : "that the visitor may read";
     $("#scope").innerHTML =
-        `Tag <b>${params.tag}</b> is on <b>${fmt(total)}</b> of ${fmt(info.records)} records. ` +
-        `The visitor (level ${lv}) may read <b>${fmt(readable)}</b> of them; the other ${fmt(total - readable)} must be skipped.`;
+        params.level === 0
+            ? `<b>Public:</b> the <b>${fmt(readable)}</b> records tagged <b>${params.tag}</b> at access level 00, read with no sign-in. ` +
+              `No database checks a session or a record here, DDBD included.`
+            : `<b>Access ${params.level}:</b> a visitor signed in at level ${lv} may read <b>${fmt(readable)}</b> of the ${fmt(total)} records tagged ` +
+              `<b>${params.tag}</b>. DDBD checks the session and each record on every request; PostgreSQL and MongoDB check neither.`;
 }
 
 // ---------- query code ----------
@@ -174,7 +181,10 @@ function renderCode() {
         const d = laneDescribe(key);
         const L = ui[key];
         L.name.textContent = laneName(key);
-        L.kind.textContent = laneKind[key];
+        L.kind.textContent =
+            params.level === 0
+                ? { ddbd: "JSON query naming level 00: no sign-in, no checks.", typical: "Typical query: one plain query on level 0, best indexes.", expert: "Expert query: at Public the same plain query, nothing to merge." }[key]
+                : laneKind[key];
         L.termTitle.textContent = `${laneName(key).toLowerCase()} -- fetched records`;
         L.path.innerHTML = lanePath(key);
         if (key === "ddbd") renderDdbdPick();
@@ -187,9 +197,13 @@ function renderCode() {
             serverless() && key !== "ddbd"
                 ? `A browser cannot reach ${DBN[params[key]]}: the page calls an app server, which checks the session, adds the access rule and sends this query.`
                 : key === "ddbd" && ddbdViaApp()
-                  ? "The page calls the app server, which sends this line on DDBD's socket, on the visitor's connection: no HTTP between them. DDBD applies the access rule itself."
+                  ? params.level === 0
+                      ? "The page calls the app server, which sends this line on DDBD's socket, on a connection that never signed in: public records need none."
+                      : "The page calls the app server, which sends this line on DDBD's socket, on the visitor's connection: no HTTP between them. DDBD checks the session and each record's access itself."
                   : serverless()
-                    ? "No server in between: the page signs in as the visitor and DDBD applies the access rule itself."
+                    ? params.level === 0
+                        ? "No server in between: public records need no sign-in, so the page just asks. No session or record check, like the others."
+                        : "No server in between: the page signs in as the visitor, and DDBD checks the session and each record's access itself."
                     : d.note;
         L.pick.mark && L.pick.mark();
     }
@@ -407,7 +421,10 @@ function onDone(r, d) {
                 : ". The benchmark server reached DDBD over its socket, as it reaches the others through their own connections."
             : r.params.ddbdVia === "app"
               ? `, timed in this browser: every lane through the app server (DDBD over its socket).`
-              : `, timed in this browser: DDBD called directly, ${esc([...new Set([DBN[r.params.typical], DBN[r.params.expert]])].join(" and "))} through the app server.`);
+              : `, timed in this browser: DDBD called directly, ${esc([...new Set([DBN[r.params.typical], DBN[r.params.expert]])].join(" and "))} through the app server.`) +
+        (r.params.level === 0
+            ? ` <b>Public records:</b> no database checked a session or a record, DDBD included, so this is the like-for-like comparison.`
+            : ` <b>On every request DDBD itself checked the visitor's session and each record's access;</b> ${esc([...new Set([DBN[r.params.typical], DBN[r.params.expert]])].join(" and "))} checked neither, the app adding the rule to the query.`);
 }
 
 function ratioText(key, r) {
@@ -701,13 +718,16 @@ function drawChart() {
 
 function renderAbout() {
     const lv = info.levels
-        .map((l) => `<li>level ${String(l.level).padStart(2, "0")}: ${pct(l.share)} of the records</li>`)
+        .map((l) => `<li>level ${String(l.level).padStart(2, "0")}${l.level === 0 ? " (public)" : ""}: ${pct(l.share)} of the records</li>`)
         .join("");
     $("#aboutBody").innerHTML = `
         <p>Every database holds the same ${fmt(info.records)} records: a unique random number from 1 to 1,000,000,000,
         one tag out of ${info.tags.length} (${info.tags[0]} to ${info.tags[info.tags.length - 1]}), and an access level set by the writer:</p>
         <ul>${lv}</ul>
-        <p>A visitor at level L may read every record at level L or below. Each lane asks for the number of records picked in the first line (${fmt(DEFAULTS.limit)} by default) with the
+        <p><b>Public</b> reads the records at level 00, which anyone may read: DDBD answers them with no sign-in, no session
+        lookup and no record check, and PostgreSQL and MongoDB read them with one plain query on <code>level = 0</code>
+        (the same in both of their lanes), so no database checks anything: the like-for-like comparison. <b>Access 1</b> to
+        <b>Access 3</b> are a visitor signed in at that level, who may read every record at that level or below. Each lane asks for the number of records picked in the first line (${fmt(DEFAULTS.limit)} by default) with the
         chosen tag whose number is nearest above (or below) X, among the records the visitor may read, and receives the full
         record JSON, the same bytes from all three databases.</p>
         <h3>The race</h3>
@@ -727,6 +747,14 @@ function renderAbout() {
         <p><b>Server</b>: the benchmark server sends every query itself and streams the answers to this page, which compares
         the databases alone. It reaches PostgreSQL and MongoDB through their own connections, and DDBD over its
         <b>Socket</b> (no HTTP, the default) or over <b>HTTP</b>.</p>
+        <h3>What each database checks</h3>
+        <ul>
+            <li><b>DDBD</b> checks, on every request, who is asking (the session or agent key, and the caller's level) and
+            whether each record may be read by them (its writer, level, private records and grants). Its times include both.</li>
+            <li><b>PostgreSQL and MongoDB</b> check neither. The app connects once with one database account and adds the
+            access rule (<code>level &lt;= L</code>) to every query; checking who the visitor is stays in the app (here the
+            benchmark server, or the app server in Serverless mode).</li>
+        </ul>
         <h3>Indexes</h3>
         <p>PostgreSQL ${esc(info.versions.pg)}:</p><pre>${esc(info.indexes.pg.join(";\n"))};</pre>
         <p>MongoDB ${esc(info.versions.mongo)}:</p><pre>${esc(info.indexes.mongo.join("\n"))}</pre>
@@ -751,7 +779,11 @@ async function init() {
     seg($("#cond"), null, () => params.cond, (v) => (params.cond = v));
     seg(
         $("#level"),
-        info.levels.map((l) => ({ v: String(l.level), label: pct(shareOf(l.level)), title: `level ${String(l.level).padStart(2, "0")}` })),
+        info.levels.map((l) => ({
+            v: String(l.level),
+            label: levelName(l.level),
+            title: l.level === 0 ? "public records (level 00): no sign-in" : `a visitor signed in at level ${String(l.level).padStart(2, "0")}: reads ${pct(shareOf(l.level))} of the records`,
+        })),
         () => params.level,
         (v) => (params.level = Number(v)),
     );

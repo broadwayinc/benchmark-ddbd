@@ -24,7 +24,8 @@ self.onmessage = async (e) => {
     const op = p.cond === "lt" ? "<" : ">";
     let ddTok, appTok;
     const viaApp = p.ddbdVia === "app";
-    if (!viaApp) {
+    const isPublic = p.level === 0; // public records: no sign-in at DDBD
+    if (!viaApp && !isPublic) {
         try {
             ddTok = (await postJson(`${ddbdUrl}/login`, { username: visitor.username, password: visitor.password })).token;
         } catch (err) {
@@ -45,7 +46,7 @@ self.onmessage = async (e) => {
                 : postJson(
                       `${ddbdUrl}/getRecords`,
                       {
-                          query: { collection, tag: p.tag, index: { name: "num", condition: op, value: x } },
+                          query: { collection: isPublic ? { name: collection, access_level: "00" } : collection, tag: p.tag, index: { name: "num", condition: op, value: x } },
                           fetch: p.cond === "lt" ? { limit, ascending: false } : { limit },
                       },
                       ddTok,
