@@ -22,10 +22,10 @@ let describes = null;
 let run = null;
 const ui = {};
 
-// The screen's defaults: 500 records per query, 500 queries per lane, a visitor who may read 1%, Serverless.
-const DEFAULTS = { tag: "A", cond: "gt", level: 1, count: 500, limit: 500, typical: "pg", expert: "pg", mode: "serverless", ddbdVia: "direct", ddbd: "socket" };
-// v2: the defaults changed, so a browser that used the screen before starts again from them
-const STORE = "ddbd-bench-params-v2";
+// The screen's defaults: 100 records per query, 500 queries per lane, a visitor who may read 1%, Serverless.
+const DEFAULTS = { tag: "A", cond: "gt", level: 1, count: 500, limit: 100, typical: "pg", expert: "pg", mode: "serverless", ddbdVia: "direct", ddbd: "socket" };
+// v3: the defaults changed, so a browser that used the screen before starts again from them
+const STORE = "ddbd-bench-params-v3";
 
 const params = (() => {
     // ddbdVia: how the page reaches DDBD in Serverless mode; ddbd: how the server reaches it in Server mode

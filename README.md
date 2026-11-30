@@ -3,10 +3,10 @@
 A live benchmark for exhibitions, running on one computer (localhost). One screen, three lanes, the same
 question asked of three databases at the same time:
 
-> the **500** records tagged **A** whose number is nearest above (or below) **X**, that **this visitor may read**
+> the **100** records tagged **A** whose number is nearest above (or below) **X**, that **this visitor may read**
 
 The first line of the screen sets the question: how many records each query asks for (10, 50, 100, 500 or
-1,000; 500 by default), the tag, and above or below X. The screen starts with 500 records per query, 500
+1,000; 100 by default), the tag, and above or below X. The screen starts with 100 records per query, 500
 queries per lane, a visitor who may read 1%, and Serverless mode.
 
 | Lane | Database | Query |
