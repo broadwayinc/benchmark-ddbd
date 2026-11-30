@@ -22,11 +22,14 @@ self.onmessage = async (e) => {
     const { ddbdUrl, appUrl, collection, limit, visitor, params: p, xs } = e.data;
     const op = p.cond === "lt" ? "<" : ">";
     let ddTok, appTok;
-    try {
-        ddTok = (await postJson(`${ddbdUrl}/login`, { username: visitor.username, password: visitor.password })).token;
-    } catch (err) {
-        self.postMessage({ type: "failure", reach: "ddbd", message: err.message });
-        return;
+    const viaApp = p.ddbdVia === "app";
+    if (!viaApp) {
+        try {
+            ddTok = (await postJson(`${ddbdUrl}/login`, { username: visitor.username, password: visitor.password })).token;
+        } catch (err) {
+            self.postMessage({ type: "failure", reach: "ddbd", message: err.message });
+            return;
+        }
     }
     try {
         appTok = (await postJson(`${appUrl}/login`, { username: visitor.username, password: visitor.password })).token;
@@ -36,14 +39,16 @@ self.onmessage = async (e) => {
     }
     const query = {
         ddbd: (x) =>
-            postJson(
-                `${ddbdUrl}/getRecords`,
-                {
-                    query: { collection, tag: p.tag, index: { name: "num", condition: op, value: x } },
-                    fetch: p.cond === "lt" ? { limit, ascending: false } : { limit },
-                },
-                ddTok,
-            ).then((o) => o.list),
+            viaApp
+                ? postJson(`${appUrl}/records`, { lane: "ddbd", db: "ddbd", tag: p.tag, cond: p.cond, x }, appTok).then((o) => o.list)
+                : postJson(
+                      `${ddbdUrl}/getRecords`,
+                      {
+                          query: { collection, tag: p.tag, index: { name: "num", condition: op, value: x } },
+                          fetch: p.cond === "lt" ? { limit, ascending: false } : { limit },
+                      },
+                      ddTok,
+                  ).then((o) => o.list),
         typical: (x) => postJson(`${appUrl}/records`, { lane: "typical", db: p.typical, tag: p.tag, cond: p.cond, x }, appTok).then((o) => o.list),
         expert: (x) => postJson(`${appUrl}/records`, { lane: "expert", db: p.expert, tag: p.tag, cond: p.cond, x }, appTok).then((o) => o.list),
     };

@@ -55,7 +55,9 @@ function params(url) {
     const count = Math.max(10, Math.min(5000, Number(q.get("count")) || 500));
     const typical = q.get("typical") === "mongo" ? "mongo" : "pg";
     const expert = q.get("expert") === "mongo" ? "mongo" : "pg";
-    return { tag, cond, level, count, typical, expert };
+    // Server mode: how the benchmark server reaches DDBD, its socket (the default) or HTTP
+    const ddbd = q.get("ddbd") === "http" ? "http" : "socket";
+    return { tag, cond, level, count, typical, expert, ddbd };
 }
 
 function describe({ tag, cond, level }) {
@@ -66,7 +68,7 @@ function describe({ tag, cond, level }) {
 
 async function race(p, send, isCancelled) {
     const lanes = [
-        { key: "ddbd", engine: engines.ddbd },
+        { key: "ddbd", engine: p.ddbd === "http" ? engines.ddbd : engines.ddbd_socket },
         { key: "typical", engine: engines[`${p.typical}_typical`] },
         { key: "expert", engine: engines[`${p.expert}_expert`] },
     ];
@@ -237,11 +239,23 @@ async function main() {
 
     console.log("Starting the databases...");
     const started = await P.startAll((line) => console.log("  " + line));
+    // DDBD 0.4.2 or newer: browser access (cors_origins) and the socket the app server and Server mode use
+    const dbVersions = await versions();
+    const [maj, min, pat] = String(dbVersions.ddbd).split(".").map(Number);
+    if (!(maj > 0 || min > 4 || (min === 4 && pat >= 2))) {
+        await P.stopAll(started);
+        throw new Error(
+            `DDBD ${dbVersions.ddbd} is too old for this benchmark: it needs DDBD 0.4.2 or newer (browser access and the socket).\n` +
+                `Install it (see "1. Install" in README.md), or point DDBD_BIN at a 0.4.2 build.`,
+        );
+    }
+
     console.log(`Each database has ${C.CACHE_MB} MB of cache. Reading the data into memory (about a minute)...`);
     await warmAll((line) => console.log("  " + line));
 
     engines = {
         ddbd: E.make("ddbd"),
+        ddbd_socket: E.make("ddbd", "socket"),
         pg_typical: E.make("pg", "typical"),
         pg_expert: E.make("pg", "expert"),
         mongo_typical: E.make("mongo", "typical"),
@@ -257,9 +271,10 @@ async function main() {
         tags: C.TAGS,
         levels: C.LEVELS,
         limit: E.LIMIT,
-        versions: await versions(),
+        versions: dbVersions,
         // serverless mode: the page signs in to DDBD itself and calls it directly
         ddbd_port: C.PORTS.ddbd,
+        ddbd_socket_port: C.PORTS.ddbdSocket,
         visitors: C.LEVELS.map((l) => ({ level: l.level, ...C.visitor(l.level) })),
         collection: C.COLLECTION,
         cache_mb: C.CACHE_MB,
@@ -280,13 +295,6 @@ async function main() {
         if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, { error: "Method not allowed" });
         serveStatic(req, res, url);
     });
-    const [maj, min, pat] = String(info.versions.ddbd).split(".").map(Number);
-    if (!(maj > 0 || min > 4 || (min === 4 && pat >= 1))) {
-        console.log(
-            `\nDDBD ${info.versions.ddbd} cannot take requests from a browser page: Serverless mode (the default) needs DDBD 0.4.1 or newer.` +
-                `\nInstall it (see README.md), or point DDBD_BIN at a 0.4.1 build. Server mode works with this version.`,
-        );
-    }
     server.listen(C.PORTS.web, () => {
         console.log(`\nBenchmark screen: http://localhost:${C.PORTS.web}`);
         console.log("Press Ctrl+C to stop the screen and the databases it started.");

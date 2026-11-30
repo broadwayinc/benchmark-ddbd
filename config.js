@@ -65,6 +65,8 @@ module.exports = {
     PORTS: {
         web: Number(process.env.WEB_PORT || 5173),
         ddbd: Number(process.env.DDBD_PORT || 17400),
+        // DDBD's socket (the user API without HTTP), turned on by npm start
+        ddbdSocket: Number(process.env.DDBD_SOCKET_PORT || 17403),
         pg: Number(process.env.PG_PORT || 17401),
         mongo: Number(process.env.MONGO_PORT || 17402),
     },

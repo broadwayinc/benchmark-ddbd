@@ -1,9 +1,9 @@
 // npm run bench [-- <queries per cell>]
 //
-// The careful measurement behind the screen. The five lanes (DDBD, PostgreSQL typical and expert, MongoDB
-// typical and expert) take turns: the same X goes to each in a rotating order, one query at a time, so no
+// The careful measurement behind the screen. The six lanes (DDBD over its socket and over HTTP, PostgreSQL typical
+// and expert, MongoDB typical and expert) take turns: the same X goes to each in a rotating order, one query at a time, so no
 // database competes with another for the machine and any drift of the machine reaches all of them alike.
-// Every answer is checked against DDBD's: the same records in the same order.
+// Every answer is checked against DDBD's (over its socket): the same records in the same order.
 // Writes data/bench-results.json.
 const fs = require("fs");
 const path = require("path");
@@ -31,7 +31,8 @@ async function main() {
     console.log(`Each database has ${C.CACHE_MB} MB of cache. Reading the data into memory...`);
     await warmAll((l) => console.log("  " + l));
     const lanes = [
-        { name: "DDBD", e: E.make("ddbd") },
+        { name: "DDBD socket", e: E.make("ddbd", "socket") },
+        { name: "DDBD http", e: E.make("ddbd") },
         { name: "PostgreSQL typical", e: E.make("pg", "typical") },
         { name: "PostgreSQL expert", e: E.make("pg", "expert") },
         { name: "MongoDB typical", e: E.make("mongo", "typical") },

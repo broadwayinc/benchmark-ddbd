@@ -23,7 +23,8 @@ let run = null;
 const ui = {};
 
 const params = (() => {
-    const d = { tag: "A", cond: "gt", level: 1, count: 500, typical: "pg", expert: "pg", mode: "serverless" };
+    // ddbdVia: how the page reaches DDBD in Serverless mode; ddbd: how the server reaches it in Server mode
+    const d = { tag: "A", cond: "gt", level: 1, count: 500, typical: "pg", expert: "pg", mode: "serverless", ddbdVia: "direct", ddbd: "socket" };
     try {
         return Object.assign(d, JSON.parse(localStorage.getItem("ddbd-bench-params") || "{}"));
     } catch {
@@ -39,19 +40,25 @@ function saveParams() {
 }
 
 const laneName = (key) => (key === "ddbd" ? "DDBD" : DBN[params[key]]);
-const laneFull = (key) => (key === "ddbd" ? "DDBD" : `${DBN[params[key]]} ${key}`);
+const laneFull = (key) => {
+    if (key !== "ddbd") return `${DBN[params[key]]} ${key}`;
+    if (serverless()) return params.ddbdVia === "app" ? "DDBD via app server" : "DDBD";
+    return params.ddbd === "http" ? "DDBD over HTTP" : "DDBD over socket";
+};
 const laneKind = {
-    ddbd: "JSON query. Access rule built into the database.",
+    ddbd: "JSON query. Access rule built into the database, no index set-up.",
     typical: "Typical query: what an app developer writes, best indexes.",
     expert: "Expert query: hand-tuned, one sub-query per access level.",
 };
 const serverless = () => params.mode === "serverless";
+const ddbdViaApp = () => serverless() && params.ddbdVia === "app";
 
 // serverless mode: who carries the query from the page to the database
 function lanePath(key) {
     const hop = (t) => `<span class="hop">${t}</span>`;
     const arrow = `<span class="arrow">&rarr;</span>`;
-    if (key === "ddbd") return [hop("Browser"), arrow, `<span class="via">DDBD</span>`].join("");
+    if (key === "ddbd" && !ddbdViaApp()) return [hop("Browser"), arrow, `<span class="via">DDBD</span>`].join("");
+    if (key === "ddbd") return [hop("Browser"), arrow, `<span class="via">App server</span>`, arrow, hop("DDBD (socket)")].join("");
     return [hop("Browser"), arrow, `<span class="via">App server</span>`, arrow, hop(esc(DBN[params[key]]))].join("");
 }
 
@@ -139,7 +146,22 @@ function highlight(text, lang) {
 
 function laneDescribe(key) {
     if (!describes) return null;
-    return key === "ddbd" ? describes.ddbd : describes[`${params[key]}_${key}`];
+    if (key !== "ddbd") return describes[`${params[key]}_${key}`];
+    // the page itself over HTTP, or a server over DDBD's socket (the app server, or the benchmark server)
+    if (serverless()) return ddbdViaApp() ? describes.ddbd_socket : describes.ddbd;
+    return params.ddbd === "http" ? describes.ddbd : describes.ddbd_socket;
+}
+
+// The DDBD lane's picker: how DDBD is reached, which depends on the mode.
+function renderDdbdPick() {
+    const P = ui.ddbd.pick;
+    const items = serverless()
+        ? [{ v: "direct", label: "Direct", title: "The page calls DDBD itself, over HTTP" }, { v: "app", label: "App server", title: "The page calls the app server, which calls DDBD over its socket" }]
+        : [{ v: "socket", label: "Socket", title: "The benchmark server calls DDBD over its socket, without HTTP" }, { v: "http", label: "HTTP", title: "The benchmark server calls DDBD over HTTP" }];
+    const key = serverless() ? "ddbdVia" : "ddbd";
+    if (P.built === key) return P.mark();
+    P.built = key;
+    P.mark = seg(P.el, items, () => params[key], (v) => (params[key] = v));
 }
 
 function renderCode() {
@@ -150,16 +172,20 @@ function renderCode() {
         L.kind.textContent = laneKind[key];
         L.termTitle.textContent = `${laneName(key).toLowerCase()} -- fetched records`;
         L.path.innerHTML = lanePath(key);
+        if (key === "ddbd") renderDdbdPick();
         if (!d) continue;
-        const text = key === "ddbd" && serverless() ? ddbdFetchText(d) : d.text;
-        L.code.innerHTML = highlight(text, key === "ddbd" && serverless() ? "js" : d.lang);
+        const pageFetch = key === "ddbd" && serverless() && !ddbdViaApp();
+        const text = pageFetch ? ddbdFetchText(d) : d.text;
+        L.code.innerHTML = highlight(text, pageFetch ? "js" : d.lang);
         L.lines.textContent = `${d.text.split("\n").length} lines, ${d.text.replace(/\s+/g, " ").length} characters`;
         L.note.textContent =
             serverless() && key !== "ddbd"
                 ? `A browser cannot reach ${DBN[params[key]]}: the page calls an app server, which checks the session, adds the access rule and sends this query.`
-                : serverless()
-                  ? "No server in between: the page signs in as the visitor and DDBD applies the access rule itself."
-                  : d.note;
+                : key === "ddbd" && ddbdViaApp()
+                  ? "The page calls the app server, which sends this line on DDBD's socket, on the visitor's connection: no HTTP between them. DDBD applies the access rule itself."
+                  : serverless()
+                    ? "No server in between: the page signs in as the visitor and DDBD applies the access rule itself."
+                    : d.note;
         L.pick.mark && L.pick.mark();
     }
     document.body.classList.toggle("serverless", serverless());
@@ -273,6 +299,7 @@ function start() {
         count: params.count,
         typical: params.typical,
         expert: params.expert,
+        ddbd: params.ddbd,
     });
     const es = new EventSource("/api/run?" + q);
     run.es = es;
@@ -367,9 +394,13 @@ function onDone(r, d) {
             ? `<b>Same answers:</b> every one of the ${fmt(checked)} answers from ${esc(laneFull("typical"))} and ${esc(laneFull("expert"))} held exactly DDBD's records, in the same order.`
             : `<b>${fmt(bad)} of ${fmt(checked)} answers differed from DDBD's.</b>`) +
         ` The same ${fmt(r.count)} random X values went to every lane, all three running at the same time` +
-        (r.params.mode === "serverless"
-            ? `, timed in this browser: DDBD called directly, ${esc([...new Set([DBN[r.params.typical], DBN[r.params.expert]])].join(" and "))} through the app server.`
-            : ".");
+        (r.params.mode !== "serverless"
+            ? r.params.ddbd === "http"
+                ? ". The benchmark server reached DDBD over HTTP."
+                : ". The benchmark server reached DDBD over its socket, as it reaches the others through their own connections."
+            : r.params.ddbdVia === "app"
+              ? `, timed in this browser: every lane through the app server (DDBD over its socket).`
+              : `, timed in this browser: DDBD called directly, ${esc([...new Set([DBN[r.params.typical], DBN[r.params.expert]])].join(" and "))} through the app server.`);
 }
 
 function ratioText(key, r) {
@@ -422,7 +453,7 @@ function runServerless(r) {
         else if (m.type === "failure") {
             fail(
                 m.reach === "ddbd" && /fetch|NetworkError|Load failed/i.test(m.message)
-                    ? `This page could not reach DDBD at ${ddbdUrl}. Serverless mode needs DDBD 0.4.1 or newer with this page's address in its cors_origins setting (npm start sets it for http://localhost:${location.port} and http://127.0.0.1:${location.port}).`
+                    ? `This page could not reach DDBD at ${ddbdUrl}. Serverless mode needs DDBD 0.4.2 or newer with this page's address in its cors_origins setting (npm start sets it for http://localhost:${location.port} and http://127.0.0.1:${location.port}).`
                     : m.message,
             );
         }
@@ -680,22 +711,25 @@ function renderAbout() {
             <li>Time per query runs from sending the request to holding the decoded records, measured in this server.</li>
             <li>Every answer from PostgreSQL and MongoDB is compared with DDBD's: the same records in the same order.</li>
         </ul>
-        <h3>Serverless mode</h3>
-        <p>In Serverless mode this page runs the race itself and times every query in the browser, as a real app's users
-        would wait for it. The page signs in to DDBD as the visitor and calls it directly: DDBD checks the token and the
-        access rule itself, so nothing has to sit in between. A browser cannot reach PostgreSQL or MongoDB, so their lanes
-        go the way a real app must: the page calls an app server (part of this benchmark server), which checks the
-        visitor's session, adds the access rule and sends the same query. In Server mode the benchmark server sends every
-        query itself, straight to each database.</p>
+        <h3>Modes and routes</h3>
+        <p><b>Serverless</b>: this page runs the race itself and times every query in the browser, as a real app's users
+        would wait for it. A browser cannot reach PostgreSQL or MongoDB, so their lanes go the way a real app must: the
+        page calls an app server (part of this benchmark server), which checks the visitor's session, adds the access rule
+        and sends the query. The DDBD lane's switch picks its route: <b>Direct</b>, the page signs in to DDBD and calls it
+        itself, with nothing in between; or <b>App server</b>, the same route as the others, the app server calling DDBD
+        over its socket (no HTTP) on a connection signed in as the visitor.</p>
+        <p><b>Server</b>: the benchmark server sends every query itself and streams the answers to this page, which compares
+        the databases alone. It reaches PostgreSQL and MongoDB through their own connections, and DDBD over its
+        <b>Socket</b> (no HTTP, the default) or over <b>HTTP</b>.</p>
         <h3>Indexes</h3>
         <p>PostgreSQL ${esc(info.versions.pg)}:</p><pre>${esc(info.indexes.pg.join(";\n"))};</pre>
         <p>MongoDB ${esc(info.versions.mongo)}:</p><pre>${esc(info.indexes.mongo.join("\n"))}</pre>
         <p>DDBD ${esc(info.versions.ddbd)} needs no index set-up: the writer names the index and tag when saving a record.</p>
         <h3>What to expect</h3>
         <ul>
-            <li>When the visitor may read everything (100%), there is nothing to skip; PostgreSQL and MongoDB are about as fast as DDBD or faster.</li>
-            <li>The expert query is about as fast as DDBD. It is how DDBD works inside, written out by hand, for every query, and it must list every access level in use.</li>
-            <li>DDBD's lead comes from visitors who may read only part of the data, which is how most real apps work.</li>
+            <li>Serverless, DDBD Direct: the page calls DDBD itself while PostgreSQL and MongoDB need the app server in between, so DDBD usually finishes first.</li>
+            <li>Through the same route (every lane via the app server, or Server mode with DDBD over its socket): DDBD and PostgreSQL are close, and PostgreSQL is usually a little faster, most when the visitor may read everything. MongoDB is slower than both.</li>
+            <li>DDBD's query is the same short JSON for every visitor and needs no index set-up. The expert SQL needs one sub-query per access level the visitor may read, and must list every level in use.</li>
         </ul>
         <p>Machine: ${esc(info.machine.cpu || "")}, ${info.machine.cpus} CPUs, ${info.machine.memory_gb} GB memory. For a measurement where the databases take turns instead of racing, run <code>npm run bench</code>.</p>`;
 }

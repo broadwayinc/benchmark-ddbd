@@ -332,9 +332,6 @@ h1 {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.lane[data-lane="ddbd"] .db-pick {
-    display: none;
-}
 .lane-path {
     display: none;
     font-family: var(--mono);
