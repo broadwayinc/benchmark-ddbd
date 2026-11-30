@@ -92,4 +92,6 @@ module.exports = {
     PAGE: 50,
     visitor: (level) => ({ username: `visitor${String(level).padStart(2, "0")}`, password: `visitor-${level}-pass` }),
     LOADER: { username: "loader", password: "loader-pass" },
+    // DDBD's Web Admin (served at http://127.0.0.1:<DDBD port>/), turned on by npm start with this password
+    DDBD_ADMIN_PASSWORD: process.env.DDBD_ADMIN_PASSWORD || "skapi123",
 };

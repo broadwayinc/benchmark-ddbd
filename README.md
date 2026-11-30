@@ -3,10 +3,11 @@
 A live benchmark for exhibitions, running on one computer (localhost). One screen, three lanes, the same
 question asked of three databases at the same time:
 
-> the **50** records tagged **A** whose number is nearest above (or below) **X**, that **this visitor may read**
+> the **500** records tagged **A** whose number is nearest above (or below) **X**, that **this visitor may read**
 
 The first line of the screen sets the question: how many records each query asks for (10, 50, 100, 500 or
-1,000; 50 by default), the tag, and above or below X.
+1,000; 500 by default), the tag, and above or below X. The screen starts with 500 records per query, 500
+queries per lane, a visitor who may read 1%, and Serverless mode.
 
 | Lane | Database | Query |
 |---|---|---|
@@ -123,6 +124,11 @@ It starts the three databases, gives each the same cache memory (a sixth of the 
 times are not part of the results (DDBD's warm-up sends every record back through its API, the others'
 only count inside the database). That takes a minute or two. When it prints `Benchmark screen: http://localhost:5173`, open that address in a browser
 on the same machine and press **Start** (or the space bar). `F` toggles full screen.
+
+The screen's header has a **DDBD Web Admin** link to DDBD's own admin, served by DDBD at
+`http://127.0.0.1:17400`. `npm start` turns it on with the password `skapi123` and prints both when it is
+ready (another password: `DDBD_ADMIN_PASSWORD=<password> npm start`, at least 8 characters). DDBD listens
+on 127.0.0.1 only here, so the admin opens on this computer only.
 
 `Ctrl+C` stops the screen and the databases it started. If something was left running (for example after a
 crash), `npm run stop` stops the databases.

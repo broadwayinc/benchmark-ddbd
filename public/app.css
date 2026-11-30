@@ -118,6 +118,22 @@ h1 {
     color: var(--ink);
     border-color: var(--dim);
 }
+a.ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+    font-size: 15px;
+}
+.ext {
+    font-size: 13px;
+}
+.top-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
 
 /* keyboard focus, on every control */
 :focus-visible {

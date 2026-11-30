@@ -22,18 +22,23 @@ let describes = null;
 let run = null;
 const ui = {};
 
+// The screen's defaults: 500 records per query, 500 queries per lane, a visitor who may read 1%, Serverless.
+const DEFAULTS = { tag: "A", cond: "gt", level: 1, count: 500, limit: 500, typical: "pg", expert: "pg", mode: "serverless", ddbdVia: "direct", ddbd: "socket" };
+// v2: the defaults changed, so a browser that used the screen before starts again from them
+const STORE = "ddbd-bench-params-v2";
+
 const params = (() => {
     // ddbdVia: how the page reaches DDBD in Serverless mode; ddbd: how the server reaches it in Server mode
-    const d = { tag: "A", cond: "gt", level: 1, count: 500, limit: 50, typical: "pg", expert: "pg", mode: "serverless", ddbdVia: "direct", ddbd: "socket" };
+    const d = { ...DEFAULTS };
     try {
-        return Object.assign(d, JSON.parse(localStorage.getItem("ddbd-bench-params") || "{}"));
+        return Object.assign(d, JSON.parse(localStorage.getItem(STORE) || "{}"));
     } catch {
         return d;
     }
 })();
 function saveParams() {
     try {
-        localStorage.setItem("ddbd-bench-params", JSON.stringify(params));
+        localStorage.setItem(STORE, JSON.stringify(params));
     } catch {
         /* private window */
     }
@@ -702,7 +707,7 @@ function renderAbout() {
         <p>Every database holds the same ${fmt(info.records)} records: a unique random number from 1 to 1,000,000,000,
         one tag out of ${info.tags.length} (${info.tags[0]} to ${info.tags[info.tags.length - 1]}), and an access level set by the writer:</p>
         <ul>${lv}</ul>
-        <p>A visitor at level L may read every record at level L or below. Each lane asks for the number of records picked in the first line (${info.limit} by default) with the
+        <p>A visitor at level L may read every record at level L or below. Each lane asks for the number of records picked in the first line (${fmt(DEFAULTS.limit)} by default) with the
         chosen tag whose number is nearest above (or below) X, among the records the visitor may read, and receives the full
         record JSON, the same bytes from all three databases.</p>
         <h3>The race</h3>
@@ -751,7 +756,7 @@ async function init() {
         (v) => (params.level = Number(v)),
     );
     seg($("#count"), null, () => params.count, (v) => (params.count = Number(v)));
-    if (!info.limits.includes(Number(params.limit))) params.limit = info.limit;
+    if (!info.limits.includes(Number(params.limit))) params.limit = DEFAULTS.limit;
     seg($("#limit"), info.limits.map((v) => ({ v: String(v), label: fmt(v) })), () => params.limit, (v) => (params.limit = Number(v)));
     seg($("#mode"), null, () => params.mode, (v) => (params.mode = v));
     renderAbout();
@@ -763,6 +768,8 @@ async function init() {
     chart.canvas.addEventListener("pointerleave", () => (chart.hoverX = null));
     $("#start").onclick = start;
     $("#fairness").onclick = () => $("#about").showModal();
+    // DDBD's Web Admin, on DDBD's own port
+    $("#adminLink").href = `http://127.0.0.1:${info.ddbd_port}/`;
     document.addEventListener("keydown", (e) => {
         if (e.target.closest && e.target.closest("button, input, dialog")) return;
         if (e.code === "Space" || e.code === "Enter") {

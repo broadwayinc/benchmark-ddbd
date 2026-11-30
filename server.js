@@ -254,6 +254,8 @@ async function main() {
         );
     }
 
+    P.setWebAdminPassword(C.DDBD_ADMIN_PASSWORD);
+
     console.log(`Warming each database's cache before measuring (${C.CACHE_MB} MB each; not part of the results):`);
     await warmAll((line) => console.log("  " + line));
 
@@ -302,6 +304,7 @@ async function main() {
     });
     server.listen(C.PORTS.web, () => {
         console.log(`\nBenchmark screen: http://localhost:${C.PORTS.web}`);
+        console.log(`DDBD Web Admin:   http://127.0.0.1:${C.PORTS.ddbd}  (password: ${C.DDBD_ADMIN_PASSWORD})`);
         console.log("Press Ctrl+C to stop the screen and the databases it started.");
     });
 
