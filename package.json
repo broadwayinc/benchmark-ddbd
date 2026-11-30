@@ -1,0 +1,20 @@
+{
+  "name": "benchmark-ddbd",
+  "version": "1.0.0",
+  "description": "Live benchmark screen: DDBD vs PostgreSQL vs MongoDB on the same records",
+  "main": "server.js",
+  "scripts": {
+    "setup": "node setup.js",
+    "start": "node server.js",
+    "dev": "node server.js",
+    "bench": "node bench.js",
+    "stop": "node stop.js"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "basic-node-server": "^1.2.0",
+    "mongodb": "^6.22.0",
+    "pg": "^8.23.1"
+  }
+}

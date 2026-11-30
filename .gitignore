@@ -1,0 +1,23 @@
+# Installed by `npm install`
+node_modules/
+
+# The databases' data, logs and results, made by `npm run setup`, `npm start` and `npm run bench`
+# (several GB; every machine makes its own)
+data/
+
+# Optional local copies of the database programs (large binaries; see "1. Install" in README.md)
+vendor/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local settings
+.env
+.env.*
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

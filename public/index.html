@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>DDBD Benchmark</title>
+        <link rel="stylesheet" href="app.css" />
+    </head>
+    <body>
+        <svg width="0" height="0" class="defs" aria-hidden="true">
+            <defs>
+                <symbol id="ddmark" viewBox="0 0 64 64">
+                    <rect width="64" height="64" rx="14" />
+                    <path d="M16 20 C21 13 27 13 32 20 S43 27 48 20" />
+                    <path d="M16 32 C21 25 27 25 32 32 S43 39 48 32" />
+                    <path d="M16 44 C21 37 27 37 32 44 S43 51 48 44" />
+                </symbol>
+            </defs>
+        </svg>
+
+        <header class="top">
+            <div class="brand">
+                <svg class="mark" aria-hidden="true"><use href="#ddmark" /></svg>
+                <div>
+                    <h1>DDBD Benchmark</h1>
+                    <p class="sub" id="dataset">Loading the data set...</p>
+                </div>
+            </div>
+            <button class="ghost" id="fairness" type="button">How the test works</button>
+        </header>
+
+        <section class="controls" aria-label="Query">
+            <div class="sentence">
+                <span class="word">Find</span>
+                <span class="num-chip">50</span>
+                <span class="word">records tagged</span>
+                <div class="seg" id="tag" role="radiogroup" aria-label="Tag"></div>
+                <span class="word">with a number</span>
+                <div class="seg" id="cond" role="radiogroup" aria-label="Condition">
+                    <button type="button" data-v="gt" title="bigger than X, nearest first">&gt; X</button>
+                    <button type="button" data-v="lt" title="smaller than X, nearest first">&lt; X</button>
+                </div>
+                <span class="word">that the visitor may read</span>
+            </div>
+            <div class="row2">
+                <div class="field">
+                    <span class="label">Mode</span>
+                    <div class="seg" id="mode" role="radiogroup" aria-label="Where the queries are sent from">
+                        <button type="button" data-v="serverless" title="This page sends the queries: straight to DDBD, and through an app server to PostgreSQL and MongoDB">Serverless</button>
+                        <button type="button" data-v="server" title="The benchmark server sends every query, straight to each database">Server</button>
+                    </div>
+                </div>
+                <div class="field">
+                    <span class="label">Visitor may read</span>
+                    <div class="seg" id="level" role="radiogroup" aria-label="Share of records the visitor may read"></div>
+                </div>
+                <div class="field">
+                    <span class="label">Queries per lane</span>
+                    <div class="seg" id="count" role="radiogroup" aria-label="Queries per lane">
+                        <button type="button" data-v="200">200</button>
+                        <button type="button" data-v="500">500</button>
+                        <button type="button" data-v="1000">1,000</button>
+                    </div>
+                </div>
+                <p class="scope" id="scope"></p>
+                <button class="start" id="start" type="button"><span class="tri" aria-hidden="true"></span><span id="startText">Start</span></button>
+            </div>
+        </section>
+
+        <main class="lanes" id="lanes"></main>
+
+        <section class="bottom">
+            <div class="chart-card">
+                <div class="card-head">
+                    <h2>Race: queries answered over time</h2>
+                    <div class="legend" id="legend"></div>
+                </div>
+                <div class="chart-wrap" id="chartWrap">
+                    <canvas id="chart" aria-label="Queries answered over time, one line per lane"></canvas>
+                    <div class="tip" id="tip" hidden></div>
+                    <p class="chart-empty" id="chartEmpty">Press Start. Each line climbs as its database answers.</p>
+                </div>
+            </div>
+            <div class="summary-card">
+                <div class="card-head"><h2>Result</h2><span class="status" id="status">Ready</span></div>
+                <table class="summary" id="summary">
+                    <thead>
+                        <tr><th>Lane</th><th>Median</th><th>p95</th><th>All queries</th><th></th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+                <p class="check" id="check"></p>
+            </div>
+        </section>
+
+        <dialog id="about">
+            <form method="dialog">
+                <h2>How the test works</h2>
+                <div id="aboutBody"></div>
+                <button class="ghost" type="submit">Close</button>
+            </form>
+        </dialog>
+
+        <template id="laneTpl">
+            <article class="lane">
+                <div class="lane-head">
+                    <span class="swatch" aria-hidden="true"></span>
+                    <div class="lane-title">
+                        <h2 class="lane-name"></h2>
+                        <p class="lane-kind"></p>
+                    </div>
+                    <div class="seg small db-pick" role="radiogroup" aria-label="Database">
+                        <button type="button" data-v="pg">PostgreSQL</button>
+                        <button type="button" data-v="mongo">MongoDB</button>
+                    </div>
+                </div>
+                <p class="lane-path" aria-label="Where the query goes"></p>
+                <div class="stats">
+                    <div class="big"><span class="elapsed">0.00</span><small>s</small></div>
+                    <div class="kv"><span>median</span><b class="median">-</b></div>
+                    <div class="kv"><span>queries</span><b class="done">0</b></div>
+                    <div class="kv"><span>records</span><b class="rows">0</b></div>
+                </div>
+                <div class="bar"><i></i></div>
+                <details class="code" open>
+                    <summary><span class="code-label">Query</span><span class="code-lines"></span></summary>
+                    <pre><code></code></pre>
+                    <p class="code-note"></p>
+                </details>
+                <div class="term" aria-label="Fetched records">
+                    <div class="term-head"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="term-title"></span></div>
+                    <pre class="term-body"></pre>
+                </div>
+                <div class="verdict" hidden></div>
+            </article>
+        </template>
+
+        <script src="app.js"></script>
+    </body>
+</html>

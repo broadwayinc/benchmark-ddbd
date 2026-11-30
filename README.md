@@ -1,0 +1,204 @@
+# DDBD benchmark screen
+
+A live benchmark for exhibitions, running on one computer (localhost). One screen, three lanes, the same
+question asked of three databases at the same time:
+
+> the 50 records tagged **A** whose number is nearest above (or below) **X**, that **this visitor may read**
+
+| Lane | Database | Query |
+|---|---|---|
+| 1 | DDBD | the JSON query; the visitor signs in, and DDBD applies the access rule itself |
+| 2 | PostgreSQL or MongoDB | the **typical** query an app developer writes, with the access rule `level <= L` added by the app |
+| 3 | PostgreSQL or MongoDB | the **expert** query: one sub-query per access level the visitor may read, merged |
+
+Press **Start**. Each lane sends the same list of random X values, one query after another, while the
+three lanes run at the same time. The terminals print the records as they arrive, the chart draws queries
+answered over time, and the result table shows the median, p95 and total time of each lane. Every answer
+from lanes 2 and 3 is checked against DDBD's: the same records in the same order.
+
+## Serverless mode (the default) and Server mode
+
+The **Mode** switch on the screen picks who sends the queries.
+
+- **Serverless** (the default): the page itself runs the race and times every query in the browser, the
+  way an app's users wait for it.
+  - **DDBD**: the page signs in to DDBD as the visitor and sends its requests straight to DDBD over HTTP.
+    Nothing sits in between: DDBD checks the token and the access rule itself.
+  - **PostgreSQL and MongoDB**: a browser cannot talk to them, so their lanes go the way a real app must.
+    The page calls an app server (`lib/appapi.js`, part of the benchmark server), which checks the
+    visitor's session, adds the access rule, sends the query and returns the records as JSON.
+- **Server**: the benchmark server sends every query itself, straight to each database, and streams the
+  answers to the page. This compares the databases alone, without the app server PostgreSQL and MongoDB
+  need in front of them.
+
+Serverless mode needs **DDBD 0.4.1 or newer**: the page (port 5173) and DDBD (port 17400) are different
+addresses to a browser, so DDBD must allow the page with its `cors_origins` setting, which came in 0.4.1.
+`npm start` writes the screen's addresses (`http://localhost:5173` and `http://127.0.0.1:5173`) into
+`data/ddbd/ddbd.toml` before it starts DDBD, so open the screen at one of those two addresses.
+
+## 1. Install
+
+Everything runs on one machine: macOS (Apple Silicon or Intel) or Linux (x86_64 or arm64). You need about
+4 GB of free disk space and 4 GB of free memory for the 1,000,000 records. Only the programs of each database
+are used: the benchmark starts its own servers, on its own ports, with their data in `data/`. Nothing is
+installed as a service, and a PostgreSQL or MongoDB you already run is not touched.
+
+### Node.js 18 or later
+
+| | |
+|---|---|
+| macOS | `brew install node` |
+| Ubuntu / Debian | `curl -fsSL https://deb.nodesource.com/setup_22.x \| sudo -E bash -` then `sudo apt install -y nodejs` (the `nodejs` in Ubuntu 22.04's own list is too old) |
+
+Check: `node --version` prints `v18` or higher.
+
+### DDBD 0.4.1 or later
+
+| | |
+|---|---|
+| macOS | `brew install broadwayinc/ddbd/ddbd` (later: `brew upgrade ddbd`) |
+| Linux | `curl -fsSL https://cdn.broadwayinc.com/get/ddbd/v1 \| sudo sh` (installs `/usr/local/bin/ddbd`; run it again to upgrade) |
+
+Check: `ddbd version` prints `ddbd 0.4.1` or higher. To use another build, for example one not released yet,
+set `DDBD_BIN=/path/to/ddbd` when you run the commands below.
+
+### PostgreSQL 14 or later
+
+| | |
+|---|---|
+| macOS | `brew install postgresql@16` (do not start it as a service; the benchmark runs its own) |
+| Ubuntu / Debian | `sudo apt install -y postgresql` (this also starts a system server on port 5432; the benchmark does not use it, and `sudo systemctl disable --now postgresql` stops it if you want) |
+
+The benchmark looks for `initdb`, `pg_ctl` and `postgres` on the PATH, in Homebrew's
+`/opt/homebrew/opt/postgresql@<version>/bin` and `/usr/local/opt/postgresql@<version>/bin`, in apt's
+`/usr/lib/postgresql/<version>/bin`, and in `Postgres.app`. Elsewhere: `PG_BIN=/folder/with/pg_ctl`.
+
+### MongoDB 7 or later
+
+| | |
+|---|---|
+| macOS | `brew tap mongodb/brew` then `brew install mongodb-community` (do not start it as a service) |
+| Linux | MongoDB's own package list: follow https://www.mongodb.com/docs/manual/administration/install-on-linux/ for your distribution (the package `mongodb-org-server` is enough). Or download the server `.tgz` for your distribution from https://www.mongodb.com/try/download/community and copy its `bin/mongod` to `vendor/mongodb/bin/mongod` in this folder |
+
+The benchmark looks for `mongod` in `vendor/mongodb/bin/` and on the PATH. Elsewhere: `MONGOD_BIN=/path/to/mongod`.
+
+## 2. Set up (once)
+
+```bash
+$ cd benchmark-ddbd
+$ npm install          # the PostgreSQL and MongoDB drivers for Node.js
+$ npm run setup        # makes the 1,000,000 records and loads them into all three databases
+```
+
+`npm run setup` takes about 10 to 15 minutes on a laptop. It prints each database's progress and ends with
+`Done. Start the benchmark screen with: npm start`. It can be run again at any time: it starts from empty
+data and makes the same records again. Another size: `npm run setup -- 100000`.
+
+## 3. Run
+
+```bash
+$ npm start
+```
+
+It starts the three databases, gives each the same cache memory (a sixth of the machine's memory, from
+256 MB to 2 GB), and reads every database's data into memory once, so no lane starts cold. That takes a
+minute or two. When it prints `Benchmark screen: http://localhost:5173`, open that address in a browser
+on the same machine and press **Start** (or the space bar). `F` toggles full screen.
+
+`Ctrl+C` stops the screen and the databases it started. If something was left running (for example after a
+crash), `npm run stop` stops the databases.
+
+Ports: the screen 5173, DDBD 17400, PostgreSQL 17401, MongoDB 17402, all on 127.0.0.1 only. To change
+them: `WEB_PORT`, `DDBD_PORT`, `PG_PORT`, `MONGO_PORT`. The data folder: `BENCH_DATA` (default `data/`).
+
+## The data set
+
+`npm run setup` makes 1,000,000 records (seeded, so every machine gets the same ones) and loads the same
+records into all three databases:
+
+- a unique random number from 1 to 1,000,000,000 (`num`)
+- one tag out of ten, `A` to `J`
+- an access level set by the writer: `00` on 0.1% of the records, `01` on 0.9%, `02` on 9%, `03` on 90%
+
+A visitor at level L may read every record at level L or below, so the four visitors (`visitor00` to
+`visitor03`) may read 0.1%, 1%, 10% and 100% of the records. The "Visitor may read" switch picks one.
+
+DDBD receives every record through its normal API. PostgreSQL and MongoDB receive the record JSON exactly
+as DDBD stored it, plus the fields the query filters on as their own columns, so all three answer with the
+same full records.
+
+Indexes (the best for this query; the planner picks between them):
+
+```sql
+-- PostgreSQL
+CREATE INDEX records_tag_num_level ON records (tag, num, level);   -- typical query
+CREATE INDEX records_tag_level_num ON records (tag, level, num);   -- expert query
+```
+
+```js
+// MongoDB
+db.records.createIndex({ tag: 1, num: 1, level: 1 })   // typical query
+db.records.createIndex({ tag: 1, level: 1, num: 1 })   // expert query
+```
+
+DDBD needs no index set-up: the writer names the index (`num`) and the tag when saving a record.
+
+## What to expect
+
+Measured with DDBD 0.4.1, PostgreSQL 16.2 and MongoDB 8.0.4 on a 2-CPU Linux machine. A laptop gives other
+times; run the screen and `npm run bench` there before quoting numbers.
+
+- **Serverless mode**: DDBD answers the page directly, while PostgreSQL and MongoDB answer through the app
+  server. In the 1% visitor race, DDBD finished first, about 1.1 to 1.2 times faster than both PostgreSQL
+  lanes.
+- **Server mode** (databases alone): PostgreSQL is about 0.5 to 1 ms faster per query than DDBD, and DDBD is
+  faster than MongoDB. Median times for a page of 50 records, the databases taking turns:
+
+  | | DDBD | PostgreSQL typical | PostgreSQL expert | MongoDB typical | MongoDB expert |
+  |---|---|---|---|---|---|
+  | median | 2.3 to 2.5 ms | 1.3 to 2.1 ms | 1.2 to 1.6 ms | 2.6 to 3.9 ms | 2.7 to 4.6 ms |
+
+  The time each record costs is now the same for DDBD and PostgreSQL. What remains is about 0.5 ms per
+  request, the cost of answering over HTTP with a token check, which is also what lets a browser call DDBD
+  with nothing in between. In Serverless mode PostgreSQL pays that cost too, in its app server.
+- **The queries**: DDBD's is the same short JSON query for every visitor. The expert SQL needs one
+  sub-query per access level the visitor may read, and must list every level in use. The screen shows each
+  lane's query with its length.
+
+## A measurement without the race
+
+On the screen the three lanes run at the same time, so they share the machine's CPUs. For numbers to quote,
+`npm run bench` lets the databases take turns instead: every X goes to all five queries (DDBD, PostgreSQL
+typical and expert, MongoDB typical and expert) one at a time in a rotating order, for every visitor and both
+directions, and prints the median and p95 times. Results go to `data/bench-results.json`.
+
+```bash
+$ npm run bench            # 300 queries per case
+$ npm run bench -- 1000
+```
+
+## When something does not work
+
+| what you see | what to do |
+|---|---|
+| `No data set in .../data. Run "npm run setup" first.` | run `npm run setup` |
+| `DDBD was not found` / `PostgreSQL was not found` / `MongoDB was not found` | install it (section 1), or set `DDBD_BIN`, `PG_BIN` or `MONGOD_BIN` |
+| `Port 17400, meant for DDBD, is used by another program` | stop that program, or set another port (`DDBD_PORT`, `PG_PORT`, `MONGO_PORT`) |
+| `DDBD 0.4.0 cannot take requests from a browser page` when starting | install DDBD 0.4.1 or newer; Server mode works meanwhile |
+| On the screen: `This page could not reach DDBD at http://127.0.0.1:17400/v1` | DDBD is older than 0.4.1, or the screen was opened at another address than `http://localhost:5173` or `http://127.0.0.1:5173` |
+| A database's log | `data/ddbd.log`, `data/postgres.log`, `data/mongod.log` |
+
+## Files
+
+| File | What it does |
+|---|---|
+| `config.js` | ports, data folder, data set shape, cache size, where the database programs are |
+| `setup.js` | makes the records and loads all three databases, with their indexes |
+| `server.js` | starts the databases, serves the screen, runs the Server-mode race and streams it to the page |
+| `lib/appapi.js` | the app server PostgreSQL and MongoDB need in Serverless mode (session check, access rule, query) |
+| `lib/engines.js` | the exact query each lane sends (the same text the screen shows) |
+| `lib/procs.js` | starts and stops DDBD, PostgreSQL and MongoDB, and writes DDBD's benchmark settings |
+| `lib/warm.js` | reads every database's data into memory before anything is measured |
+| `bench.js` | the turn-taking measurement |
+| `public/` | the screen; `public/race-worker.js` runs the Serverless-mode race in a browser worker thread |
+| `vendor/` | optional local copies of the database programs (not needed when they are installed) |
