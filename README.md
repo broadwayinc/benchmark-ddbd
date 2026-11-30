@@ -38,7 +38,9 @@ addresses to a browser, so DDBD must allow the page with its `cors_origins` sett
 
 ## 1. Install
 
-Everything runs on one machine: macOS (Apple Silicon or Intel) or Linux (x86_64 or arm64). You need about
+Everything runs on one machine: macOS (Apple Silicon or Intel) or Linux (x86_64 or arm64). On Windows, use
+WSL 2 with Ubuntu and install everything below inside Ubuntu, Node.js included, following the Linux rows: a
+Node.js installed in Windows also shows up in WSL, but it cannot run the benchmark from a WSL folder. You need about
 4 GB of free disk space and 4 GB of free memory for the 1,000,000 records. Only the programs of each database
 are used: the benchmark starts its own servers, on its own ports, with their data in `data/`. Nothing is
 installed as a service, and a PostgreSQL or MongoDB you already run is not touched.
@@ -50,7 +52,9 @@ installed as a service, and a PostgreSQL or MongoDB you already run is not touch
 | macOS | `brew install node` |
 | Ubuntu / Debian | `curl -fsSL https://deb.nodesource.com/setup_22.x \| sudo -E bash -` then `sudo apt install -y nodejs` (the `nodejs` in Ubuntu 22.04's own list is too old) |
 
-Check: `node --version` prints `v18` or higher.
+Check: `node --version` prints `v18` or higher, and `which node npm` shows `/usr/bin/...` or another
+Linux path. In WSL, a path starting with `/mnt/c/` is the Windows Node.js: install the Linux one as above,
+then run `hash -r`.
 
 ### DDBD 0.4.1 or later
 
@@ -181,6 +185,7 @@ $ npm run bench -- 1000
 
 | what you see | what to do |
 |---|---|
+| `UNC paths are not supported` and `Cannot find module 'C:\Windows\setup.js'` (on Windows, in WSL) | `npm` is the Windows one: install Node.js inside WSL (section 1), run `hash -r`, then `rm -rf node_modules` and `npm install` again |
 | `No data set in .../data. Run "npm run setup" first.` | run `npm run setup` |
 | `DDBD was not found` / `PostgreSQL was not found` / `MongoDB was not found` | install it (section 1), or set `DDBD_BIN`, `PG_BIN` or `MONGOD_BIN` |
 | `Port 17400, meant for DDBD, is used by another program` | stop that program, or set another port (`DDBD_PORT`, `PG_PORT`, `MONGO_PORT`) |
