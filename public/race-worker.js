@@ -19,7 +19,8 @@ self.onmessage = async (e) => {
         cancelled = true;
         return;
     }
-    const { ddbdUrl, appUrl, collection, limit, visitor, params: p, xs } = e.data;
+    const { ddbdUrl, appUrl, collection, visitor, params: p, xs } = e.data;
+    const limit = p.limit;
     const op = p.cond === "lt" ? "<" : ">";
     let ddTok, appTok;
     const viaApp = p.ddbdVia === "app";
@@ -40,7 +41,7 @@ self.onmessage = async (e) => {
     const query = {
         ddbd: (x) =>
             viaApp
-                ? postJson(`${appUrl}/records`, { lane: "ddbd", db: "ddbd", tag: p.tag, cond: p.cond, x }, appTok).then((o) => o.list)
+                ? postJson(`${appUrl}/records`, { lane: "ddbd", db: "ddbd", tag: p.tag, cond: p.cond, x, limit }, appTok).then((o) => o.list)
                 : postJson(
                       `${ddbdUrl}/getRecords`,
                       {
@@ -49,8 +50,8 @@ self.onmessage = async (e) => {
                       },
                       ddTok,
                   ).then((o) => o.list),
-        typical: (x) => postJson(`${appUrl}/records`, { lane: "typical", db: p.typical, tag: p.tag, cond: p.cond, x }, appTok).then((o) => o.list),
-        expert: (x) => postJson(`${appUrl}/records`, { lane: "expert", db: p.expert, tag: p.tag, cond: p.cond, x }, appTok).then((o) => o.list),
+        typical: (x) => postJson(`${appUrl}/records`, { lane: "typical", db: p.typical, tag: p.tag, cond: p.cond, x, limit }, appTok).then((o) => o.list),
+        expert: (x) => postJson(`${appUrl}/records`, { lane: "expert", db: p.expert, tag: p.tag, cond: p.cond, x, limit }, appTok).then((o) => o.list),
     };
     const lanes = ["ddbd", "typical", "expert"];
     try {
@@ -87,7 +88,7 @@ self.onmessage = async (e) => {
                 times.push(end - s);
                 rows += list.length;
                 ids[key][i] = list.map((d) => d.record_id).join(",");
-                buffers[key].push({ i, x: xs[i], ms: end - s, t: end - t0, rows: list.map((d) => [d.data.num, d.collection.access_level, d.data.name, d.record_id]) });
+                buffers[key].push({ i, x: xs[i], ms: end - s, t: end - t0, n: list.length, rows: list.slice(0, 20).map((d) => [d.data.num, d.collection.access_level, d.data.name, d.record_id]) });
             }
             const sorted = [...times].sort((a, b) => a - b);
             const q = (f) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))] : 0);

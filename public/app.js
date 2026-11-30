@@ -24,7 +24,7 @@ const ui = {};
 
 const params = (() => {
     // ddbdVia: how the page reaches DDBD in Serverless mode; ddbd: how the server reaches it in Server mode
-    const d = { tag: "A", cond: "gt", level: 1, count: 500, typical: "pg", expert: "pg", mode: "serverless", ddbdVia: "direct", ddbd: "socket" };
+    const d = { tag: "A", cond: "gt", level: 1, count: 500, limit: 50, typical: "pg", expert: "pg", mode: "serverless", ddbdVia: "direct", ddbd: "socket" };
     try {
         return Object.assign(d, JSON.parse(localStorage.getItem("ddbd-bench-params") || "{}"));
     } catch {
@@ -197,7 +197,7 @@ async function onParams() {
     saveParams();
     scopeText();
     const seq = ++describeSeq;
-    const q = new URLSearchParams({ tag: params.tag, cond: params.cond, level: params.level });
+    const q = new URLSearchParams({ tag: params.tag, cond: params.cond, level: params.level, limit: params.limit });
     const d = await (await fetch("/api/describe?" + q)).json();
     if (seq !== describeSeq) return;
     describes = d;
@@ -300,6 +300,7 @@ function start() {
         typical: params.typical,
         expert: params.expert,
         ddbd: params.ddbd,
+        limit: params.limit,
     });
     const es = new EventSource("/api/run?" + q);
     run.es = es;
@@ -351,19 +352,20 @@ function onBatch(r, { lane, items }) {
     const op = r.params.cond === "lt" ? "<" : ">";
     for (const it of items) {
         L.done = it.i + 1;
-        L.rows += it.rows.length;
+        const count = it.n ?? it.rows.length; // records in the answer; only the first few are sent to the page
+        L.rows += count;
         L.times.push(it.ms);
         L.points.push([it.t, L.done]);
         L.lines.push(
             `<span class="q">q ${String(it.i + 1).padStart(4, "0")}  num ${op} ${fmt(it.x)}</span>` +
-                `<span class="t">  ${String(it.rows.length).padStart(2)} rows  ${it.ms.toFixed(2)} ms</span>`,
+                `<span class="t">  ${String(count).padStart(2)} rows  ${it.ms.toFixed(2)} ms</span>`,
         );
         // the rows themselves; when many arrive at once only the newest ones can be seen anyway
         const show = items.length > 6 ? it.rows.slice(0, 6) : it.rows;
         for (const [num, lvl, name] of show) {
             L.lines.push(`<span class="r">  ${fmt(num).padStart(13)}  ${r.params.tag}  L${lvl}  ${esc(name)}</span>`);
         }
-        if (show.length < it.rows.length) L.lines.push(`<span class="t">  ... ${it.rows.length - show.length} more</span>`);
+        if (show.length < count) L.lines.push(`<span class="t">  ... ${fmt(count - show.length)} more</span>`);
     }
     if (L.lines.length > TERM_LINES) L.lines.splice(0, L.lines.length - TERM_LINES);
     L.dirty = true;
@@ -464,7 +466,6 @@ function runServerless(r) {
         ddbdUrl,
         appUrl: `${location.origin}/app/v1`,
         collection: info.collection,
-        limit: info.limit,
         visitor: info.visitors.find((v) => v.level === p.level),
         params: p,
         xs: Array.from({ length: p.count }, () => 1 + Math.floor(Math.random() * 1e9)),
@@ -701,7 +702,7 @@ function renderAbout() {
         <p>Every database holds the same ${fmt(info.records)} records: a unique random number from 1 to 1,000,000,000,
         one tag out of ${info.tags.length} (${info.tags[0]} to ${info.tags[info.tags.length - 1]}), and an access level set by the writer:</p>
         <ul>${lv}</ul>
-        <p>A visitor at level L may read every record at level L or below. Each lane asks for the ${info.limit} records with the
+        <p>A visitor at level L may read every record at level L or below. Each lane asks for the number of records picked in the first line (${info.limit} by default) with the
         chosen tag whose number is nearest above (or below) X, among the records the visitor may read, and receives the full
         record JSON, the same bytes from all three databases.</p>
         <h3>The race</h3>
@@ -750,6 +751,8 @@ async function init() {
         (v) => (params.level = Number(v)),
     );
     seg($("#count"), null, () => params.count, (v) => (params.count = Number(v)));
+    if (!info.limits.includes(Number(params.limit))) params.limit = info.limit;
+    seg($("#limit"), info.limits.map((v) => ({ v: String(v), label: fmt(v) })), () => params.limit, (v) => (params.limit = Number(v)));
     seg($("#mode"), null, () => params.mode, (v) => (params.mode = v));
     renderAbout();
     chart.canvas = $("#chart");

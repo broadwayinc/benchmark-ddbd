@@ -57,12 +57,13 @@ function params(url) {
     const expert = q.get("expert") === "mongo" ? "mongo" : "pg";
     // Server mode: how the benchmark server reaches DDBD, its socket (the default) or HTTP
     const ddbd = q.get("ddbd") === "http" ? "http" : "socket";
-    return { tag, cond, level, count, typical, expert, ddbd };
+    const limit = E.lim(q.get("limit"));
+    return { tag, cond, level, count, typical, expert, ddbd, limit };
 }
 
-function describe({ tag, cond, level }) {
+function describe({ tag, cond, level, limit }) {
     const out = {};
-    for (const [key, e] of Object.entries(engines)) out[key] = e.describe({ tag, cond, level });
+    for (const [key, e] of Object.entries(engines)) out[key] = e.describe({ tag, cond, level, limit });
     return out;
 }
 
@@ -78,7 +79,7 @@ async function race(p, send, isCancelled) {
     // Warm-up, not timed: the same kind of query a few times on every lane.
     send("phase", { phase: "warming" });
     for (let i = 0; i < WARMUP; i++) {
-        for (const l of lanes) await l.engine.query({ tag: p.tag, cond: p.cond, level: p.level, x: 1 + Math.floor(rnd() * 1e9) });
+        for (const l of lanes) await l.engine.query({ tag: p.tag, cond: p.cond, level: p.level, limit: p.limit, x: 1 + Math.floor(rnd() * 1e9) });
     }
     if (isCancelled()) return;
 
@@ -100,7 +101,7 @@ async function race(p, send, isCancelled) {
             for (let i = 0; i < p.count; i++) {
                 if (isCancelled()) break;
                 const s = performance.now();
-                const docs = await l.engine.query({ tag: p.tag, cond: p.cond, level: p.level, x: xs[i] });
+                const docs = await l.engine.query({ tag: p.tag, cond: p.cond, level: p.level, limit: p.limit, x: xs[i] });
                 const e = performance.now();
                 times.push(e - s);
                 rows += docs.length;
@@ -110,7 +111,10 @@ async function race(p, send, isCancelled) {
                     x: xs[i],
                     ms: +(e - s).toFixed(3),
                     t: +(e - t0).toFixed(1),
-                    rows: docs.map((d) => [d.data.num, d.collection.access_level, d.data.name, d.record_id]),
+                    // the page shows a few records per query: the first 20 and the count, so large pages do not
+                    // cost the server time in the middle of the race (every record is still checked below)
+                    n: docs.length,
+                    rows: docs.slice(0, 20).map((d) => [d.data.num, d.collection.access_level, d.data.name, d.record_id]),
                 });
             }
             const wall = performance.now() - t0;
@@ -250,7 +254,7 @@ async function main() {
         );
     }
 
-    console.log(`Each database has ${C.CACHE_MB} MB of cache. Reading the data into memory (about a minute)...`);
+    console.log(`Warming each database's cache before measuring (${C.CACHE_MB} MB each; not part of the results):`);
     await warmAll((line) => console.log("  " + line));
 
     engines = {
@@ -271,6 +275,7 @@ async function main() {
         tags: C.TAGS,
         levels: C.LEVELS,
         limit: E.LIMIT,
+        limits: E.LIMITS,
         versions: dbVersions,
         // serverless mode: the page signs in to DDBD itself and calls it directly
         ddbd_port: C.PORTS.ddbd,

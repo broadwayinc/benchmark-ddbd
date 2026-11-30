@@ -3,7 +3,10 @@
 A live benchmark for exhibitions, running on one computer (localhost). One screen, three lanes, the same
 question asked of three databases at the same time:
 
-> the 50 records tagged **A** whose number is nearest above (or below) **X**, that **this visitor may read**
+> the **50** records tagged **A** whose number is nearest above (or below) **X**, that **this visitor may read**
+
+The first line of the screen sets the question: how many records each query asks for (10, 50, 100, 500 or
+1,000; 50 by default), the tag, and above or below X.
 
 | Lane | Database | Query |
 |---|---|---|
@@ -115,8 +118,10 @@ $ npm start
 ```
 
 It starts the three databases, gives each the same cache memory (a sixth of the machine's memory, from
-256 MB to 2 GB), and reads every database's data into memory once, so no lane starts cold. That takes a
-minute or two. When it prints `Benchmark screen: http://localhost:5173`, open that address in a browser
+256 MB to 2 GB), and warms each cache by reading all the records once, so no lane starts cold. It prints
+`Warming each database's cache before measuring` and a `ready in <seconds>` line per database; those
+times are not part of the results (DDBD's warm-up sends every record back through its API, the others'
+only count inside the database). That takes a minute or two. When it prints `Benchmark screen: http://localhost:5173`, open that address in a browser
 on the same machine and press **Start** (or the space bar). `F` toggles full screen.
 
 `Ctrl+C` stops the screen and the databases it started. If something was left running (for example after a
@@ -217,7 +222,7 @@ $ npm run bench -- 1000
 | `lib/ddbdsocket.js` | the connection to DDBD's socket: one JSON line per request and per answer, with Node's built-in `net` |
 | `lib/engines.js` | the exact query each lane sends (the same text the screen shows) |
 | `lib/procs.js` | starts and stops DDBD, PostgreSQL and MongoDB, and writes DDBD's benchmark settings |
-| `lib/warm.js` | reads every database's data into memory before anything is measured |
+| `lib/warm.js` | warms each database's cache (reads every record once) before anything is measured |
 | `bench.js` | the turn-taking measurement |
 | `public/` | the screen; `public/race-worker.js` runs the Serverless-mode race in a browser worker thread |
 | `vendor/` | optional local copies of the database programs (not needed when they are installed) |

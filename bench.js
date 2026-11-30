@@ -28,7 +28,7 @@ const quantile = (s, q) => s[Math.min(s.length - 1, Math.floor(q * s.length))];
 
 async function main() {
     const started = await P.startAll(() => {});
-    console.log(`Each database has ${C.CACHE_MB} MB of cache. Reading the data into memory...`);
+    console.log(`Warming each database's cache before measuring (${C.CACHE_MB} MB each; not part of the results):`);
     await warmAll((l) => console.log("  " + l));
     const lanes = [
         { name: "DDBD socket", e: E.make("ddbd", "socket") },
