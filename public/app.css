@@ -14,8 +14,12 @@
     --line: #24252b;
     --ink: #f4f4f5;
     --muted: #a3a3ad;
-    --dim: #6c6c76;
+    /* text tokens, WCAG AA (4.5:1) on every surface: --dim is the lowest (4.8:1 on --soft) */
+    --dim: #85858f;
     --accent: #4f80ff;
+    /* the Start button's fill: its white label at 5.0:1, and 5.6:1 when hovered (--accent itself gives 3.6:1) */
+    --accent-strong: #3566e6;
+    --accent-stronger: #2f5fd9;
     --good: #0aac23;
     --bad: #ff6b6b;
     /* lanes: validated as a set on the dark surface (all pairs, colour-blind safe) */
@@ -115,6 +119,15 @@ h1 {
     border-color: var(--dim);
 }
 
+/* keyboard focus, on every control */
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+:focus:not(:focus-visible) {
+    outline: none;
+}
+
 /* ---------- controls ---------- */
 .controls {
     background: var(--card);
@@ -187,8 +200,10 @@ h1 {
     font-size: 14px;
     min-width: 36px;
 }
-.seg button:hover:not(:disabled) {
+/* hover only on options that can still be picked: the selected one keeps its colours */
+.seg button:not([aria-checked="true"]):not(:disabled):hover {
     color: var(--ink);
+    background: var(--line);
 }
 .seg button[aria-checked="true"] {
     background: var(--ink);
@@ -196,7 +211,13 @@ h1 {
     font-weight: 700;
 }
 .seg button:disabled {
-    cursor: default;
+    cursor: not-allowed;
+}
+.seg button:disabled:not([aria-checked="true"]) {
+    color: var(--dim);
+}
+.seg button:focus-visible {
+    outline-offset: 1px;
 }
 .seg.small button {
     padding: 4px 9px;
@@ -208,7 +229,7 @@ h1 {
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    background: var(--accent);
+    background: var(--accent-strong);
     color: #fff;
     border: 0;
     border-radius: 10px;
@@ -217,9 +238,10 @@ h1 {
     font-weight: 700;
     cursor: pointer;
     box-shadow: 0 0 28px rgba(79, 128, 255, 0.35);
-    transition: transform 0.12s var(--ease), box-shadow 0.2s;
+    transition: transform 0.12s var(--ease), box-shadow 0.2s, background-color 0.15s;
 }
-.start:hover {
+.start:not(.running):hover {
+    background: var(--accent-stronger);
     box-shadow: 0 0 36px rgba(79, 128, 255, 0.55);
 }
 .start:active {
@@ -237,6 +259,9 @@ h1 {
     border: 1px solid var(--line);
     box-shadow: none;
     color: var(--ink);
+}
+.start.running:hover {
+    border-color: var(--dim);
 }
 .start.running .tri {
     width: 11px;
