@@ -451,6 +451,125 @@
                 filter: drop-shadow(0 0 4px rgba(79, 128, 255, 0.8));
             }
 
+            /* 05 live benchmark: the benchmark screen itself (npm start in benchmark-ddbd), drawn at 1600 x 900
+               and scaled into a 16:9 stage */
+            .live-frame {
+                padding: 2.8rem 6rem 4.6rem;
+                justify-content: flex-start;
+                gap: 1.3rem;
+            }
+            .live-head {
+                display: flex;
+                align-items: flex-end;
+                justify-content: space-between;
+                gap: 2rem;
+            }
+            .live-head .eyebrow {
+                margin-bottom: 0.9rem;
+            }
+            .live-head h2 {
+                font-size: 2.2rem;
+                margin: 0;
+            }
+            .live-state {
+                display: flex;
+                align-items: center;
+                gap: 0.7rem;
+                margin: 0;
+                font: 500 0.95rem/1.4 var(--mono);
+                color: var(--muted);
+                white-space: nowrap;
+            }
+            .live-state i {
+                flex: none;
+                width: 0.55rem;
+                height: 0.55rem;
+                background: var(--line2);
+            }
+            .live-state.on {
+                color: var(--ink);
+            }
+            .live-state.on i {
+                background: var(--accent);
+                box-shadow: 0 0 0.8rem var(--accent);
+                animation: live-blink 1.2s ease-in-out infinite;
+            }
+            @keyframes live-blink {
+                50% {
+                    opacity: 0.35;
+                }
+            }
+            .live-box {
+                flex: 1;
+                min-height: 0;
+                display: grid;
+                place-items: center;
+            }
+            .live-stage {
+                position: relative;
+                height: 100%;
+                max-width: 100%;
+                aspect-ratio: 16 / 9;
+                border: 1px solid var(--line2);
+                background: var(--card);
+                overflow: hidden;
+            }
+            .live-stage iframe {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 1600px;
+                height: 900px;
+                border: 0;
+                transform-origin: 0 0;
+                background: var(--card);
+                /* hidden until the screen says it is ready, so a browser error page never shows */
+                visibility: hidden;
+            }
+            .live-stage.ready iframe {
+                visibility: visible;
+            }
+            .live-off {
+                position: absolute;
+                inset: 0;
+                z-index: 1;
+                display: grid;
+                place-content: center;
+                justify-items: center;
+                gap: 1rem;
+                padding: 2rem;
+                text-align: center;
+                background: var(--card);
+            }
+            .live-off[hidden] {
+                display: none;
+            }
+            .live-off strong {
+                font-size: 1.5rem;
+                color: var(--ink);
+            }
+            .live-off p {
+                margin: 0;
+                max-width: 44rem;
+            }
+            .live-off code {
+                font-family: var(--mono);
+                color: var(--accent2);
+            }
+            .live-off button {
+                min-height: max(2.4rem, 32px);
+                padding: 0.4rem 1.1rem;
+                border: 1px solid var(--line2);
+                background: var(--card2);
+                color: var(--ink);
+                font: 600 max(0.95rem, 13px)/1.3 var(--sans);
+                cursor: pointer;
+            }
+            .live-off button:hover,
+            .live-off button:focus-visible {
+                border-color: var(--accent2);
+            }
+
             /* HUD */
             .hud {
                 position: fixed;
@@ -3018,6 +3137,56 @@
                 <!-- 7 · Web admin -->
                 <section
                     class="slide"
+                    data-glow="50% 40%"
+                    data-name="Live benchmark"
+                    id="live-slide"
+                    data-duration="10"
+                >
+                    <div class="frame live-frame">
+                        <div class="live-head">
+                            <div>
+                                <p class="eyebrow rv" style="--d: 0">
+                                    05 · Live benchmark
+                                </p>
+                                <h2 class="rv" style="--d: 1">
+                                    같은 100만 건,
+                                    <span class="hl">지금 여기서 직접</span>
+                                </h2>
+                            </div>
+                            <p
+                                class="live-state rv"
+                                style="--d: 2"
+                                id="live-state"
+                                aria-live="polite"
+                            >
+                                <i></i><span>벤치마크 화면에 연결하는 중</span>
+                            </p>
+                        </div>
+                        <div class="live-box rv" style="--d: 3">
+                            <div class="live-stage" id="live-stage">
+                                <iframe
+                                    id="live-frame"
+                                    title="DDBD 벤치마크 화면"
+                                ></iframe>
+                                <div class="live-off" id="live-off" hidden>
+                                    <strong
+                                        >벤치마크 화면에 연결할 수 없습니다</strong
+                                    >
+                                    <p>
+                                        이 컴퓨터의 <code>benchmark-ddbd</code>
+                                        폴더에서 <code>npm start</code>를 실행한
+                                        뒤 다시 연결을 누르세요.
+                                    </p>
+                                    <button type="button" id="live-retry">
+                                        다시 연결
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <section
+                    class="slide"
                     data-glow="70% 50%"
                     data-name="Web admin"
                     id="wa-slide"
@@ -3778,6 +3947,20 @@
 
                 function scheduleAdvance() {
                     clearTimeout(advanceTimer);
+                    // the live benchmark moves on when its two races are done, not after a fixed time
+                    if (slides[cur] === liveSlide) {
+                        liveCancel(false);
+                        if (!playing) {
+                            setLiveState(
+                                "일시정지 · 화면의 Start로 직접 실행할 수 있습니다",
+                                false,
+                            );
+                            return;
+                        }
+                        if (liveReady) return void liveAuto();
+                        // still connecting: "ready" or the time-out calls this again
+                        if (liveOff.hidden) return;
+                    }
                     if (!playing) return;
                     const seconds = Number(slides[cur].dataset.duration) || 12;
                     advanceTimer = setTimeout(() => {
@@ -3797,6 +3980,149 @@
                 }
 
                 playback.addEventListener("click", togglePlayback);
+
+                /* ---------- 05 live benchmark ---------- */
+                // The benchmark screen runs in the frame, from the benchmark server on this computer (npm start in
+                // benchmark-ddbd; ?bench=<address> points elsewhere). In auto play the deck runs two races, the
+                // other lanes PostgreSQL and then MongoDB, waits 1.5 s after each, and moves on.
+                const BENCH =
+                    new URLSearchParams(location.search).get("bench") ||
+                    "http://localhost:5173/";
+                const benchOrigin = new URL(BENCH).origin;
+                const liveSlide = document.getElementById("live-slide");
+                const liveFrame = document.getElementById("live-frame");
+                const liveStage = document.getElementById("live-stage");
+                const liveOff = document.getElementById("live-off");
+                const liveState = document.getElementById("live-state");
+                const LIVE_PAUSE = 1500;
+                const LIVE_RUNS = [
+                    ["pg", "PostgreSQL과"],
+                    ["mongo", "MongoDB와"],
+                ];
+                let liveReady = false,
+                    liveSeq = 0,
+                    liveWaiter = null,
+                    liveConnectTimer;
+
+                function liveFit() {
+                    liveFrame.style.transform = `scale(${liveStage.clientWidth / 1600})`;
+                }
+                new ResizeObserver(liveFit).observe(liveStage);
+
+                function setLiveState(text, on) {
+                    liveState.querySelector("span").textContent = text;
+                    liveState.classList.toggle("on", !!on);
+                }
+
+                function liveConnect() {
+                    liveReady = false;
+                    liveStage.classList.remove("ready");
+                    liveOff.hidden = true;
+                    setLiveState("벤치마크 화면에 연결하는 중", false);
+                    const u = new URL(BENCH);
+                    u.searchParams.set("embed", "1");
+                    liveFrame.src = u.href;
+                    clearTimeout(liveConnectTimer);
+                    liveConnectTimer = setTimeout(() => {
+                        if (liveReady) return;
+                        liveOff.hidden = false;
+                        setLiveState("벤치마크 서버가 꺼져 있습니다", false);
+                        if (slides[cur] === liveSlide) scheduleAdvance();
+                    }, 8000);
+                }
+                document
+                    .getElementById("live-retry")
+                    .addEventListener("click", liveConnect);
+
+                window.addEventListener("message", (e) => {
+                    if (
+                        e.origin !== benchOrigin ||
+                        e.source !== liveFrame.contentWindow
+                    )
+                        return;
+                    const m = e.data || {};
+                    if (m.ddbdBench === "ready") {
+                        liveReady = true;
+                        liveStage.classList.add("ready");
+                        clearTimeout(liveConnectTimer);
+                        liveOff.hidden = true;
+                        setLiveState("준비됨 · 화면의 Start로 직접 실행할 수 있습니다", false);
+                        if (slides[cur] === liveSlide) scheduleAdvance();
+                    } else if (m.ddbdBench === "status") {
+                        if (liveWaiter) liveWaiter(m);
+                    } else if (m.ddbdBench === "wheel") {
+                        window.dispatchEvent(
+                            new WheelEvent("wheel", {
+                                deltaX: +m.dx || 0,
+                                deltaY: +m.dy || 0,
+                                cancelable: true,
+                            }),
+                        );
+                    } else if (m.ddbdBench === "key") {
+                        // the deck's keys pressed while the benchmark screen has the focus
+                        window.dispatchEvent(
+                            new KeyboardEvent("keydown", { key: m.key }),
+                        );
+                    }
+                });
+
+                // one race; done when the screen reports the race over (finished, failed or stopped)
+                function liveRun(db) {
+                    return new Promise((resolve) => {
+                        let started = false;
+                        const done = () => {
+                            clearTimeout(limit);
+                            liveWaiter = null;
+                            resolve();
+                        };
+                        const limit = setTimeout(done, 300000);
+                        liveWaiter = (m) => {
+                            if (m.cancel) done();
+                            else if (m.live) started = true;
+                            else if (started) done();
+                        };
+                        liveFrame.contentWindow.postMessage(
+                            { ddbdBench: "run", typical: db, expert: db },
+                            benchOrigin,
+                        );
+                    });
+                }
+
+                async function liveAuto() {
+                    const my = ++liveSeq;
+                    for (let k = 0; k < LIVE_RUNS.length; k++) {
+                        const [db, withName] = LIVE_RUNS[k];
+                        setLiveState(
+                            `${k + 1}/${LIVE_RUNS.length} · ${withName} 겨루는 중`,
+                            true,
+                        );
+                        await liveRun(db);
+                        if (my !== liveSeq) return;
+                        setLiveState(
+                            k + 1 < LIVE_RUNS.length
+                                ? `${withName}의 경주 끝 · 다음은 ${LIVE_RUNS[k + 1][1]}`
+                                : "두 경주 끝",
+                            false,
+                        );
+                        await new Promise((r) => setTimeout(r, LIVE_PAUSE));
+                        if (my !== liveSeq) return;
+                    }
+                    const next = (cur + 1) % N;
+                    go(next, next === 0);
+                }
+
+                // stop following the races; stopRace also stops the one running (leaving the slide)
+                function liveCancel(stopRace) {
+                    liveSeq++;
+                    if (liveWaiter) liveWaiter({ cancel: true });
+                    if (stopRace && liveReady)
+                        liveFrame.contentWindow.postMessage(
+                            { ddbdBench: "stop" },
+                            benchOrigin,
+                        );
+                }
+
+                liveConnect();
 
                 // typewriter for [data-type]
                 function typeAll(slide, tk) {
@@ -3840,6 +4166,8 @@
                     typeAll(s, token);
                     if (s.id === "perf-slide") perfEnter();
                     if (s.id === "wa-slide") waStart();
+                    if (s === liveSlide && !liveReady && !liveOff.hidden)
+                        liveConnect();
                 }
 
                 function deactivate(s) {
@@ -3849,6 +4177,14 @@
                         } catch (e) {}
                     });
                     if (s.id === "wa-slide") waStop();
+                    if (s === liveSlide) {
+                        liveCancel(true);
+                        if (liveReady)
+                            setLiveState(
+                                "준비됨 · 화면의 Start로 직접 실행할 수 있습니다",
+                                false,
+                            );
+                    }
                 }
 
                 function go(i, instant) {

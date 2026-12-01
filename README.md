@@ -132,6 +132,13 @@ The screen's header has a **DDBD Web Admin** link to DDBD's own admin, served by
 ready (another password: `DDBD_ADMIN_PASSWORD=<password> npm start`, at least 8 characters). DDBD listens
 on 127.0.0.1 only here, so the admin opens on this computer only.
 
+The presentation `ddbd.html` shows this screen on its **05 · Live benchmark** slide (from
+`http://localhost:5173`, so run `npm start` first on the computer that shows the presentation; another
+address: `ddbd.html?bench=http://<host>:<port>/`). In auto play the slide runs two races with the screen's
+defaults, the other two lanes PostgreSQL and then MongoDB, waits 1.5 seconds after each and moves on. While
+paused, press **Start** on the screen to run one yourself. Without the benchmark server the slide says how to
+start it and auto play moves on after 10 seconds.
+
 `Ctrl+C` stops the screen and the databases it started. If something was left running (for example after a
 crash), `npm run stop` stops the databases.
 
@@ -243,5 +250,6 @@ $ npm run bench -- 1000
 | `lib/procs.js` | starts and stops DDBD, PostgreSQL and MongoDB, and writes DDBD's benchmark settings |
 | `lib/warm.js` | warms each database's cache (reads every record once) before anything is measured |
 | `bench.js` | the turn-taking measurement |
+| `ddbd.html` | the DDBD presentation; its Live benchmark slide shows the screen (`?embed`) and runs its races |
 | `public/` | the screen; `public/race-worker.js` runs the Serverless-mode race in a browser worker thread |
 | `vendor/` | optional local copies of the database programs (not needed when they are installed) |

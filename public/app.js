@@ -27,9 +27,15 @@ const DEFAULTS = { tag: "A", cond: "gt", level: 0, count: 500, limit: 100, typic
 // v4: the defaults changed, so a browser that used the screen before starts again from them
 const STORE = "ddbd-bench-params-v4";
 
+// ?embed: shown inside the DDBD deck (ddbd.html). The deck starts the races (messages "run" and "stop") and hears
+// how they go ("ready", "status"); the page starts from the defaults and keeps no settings of its own.
+const EMBED = new URLSearchParams(location.search).has("embed");
+const toDeck = (msg) => EMBED && window.parent !== window && window.parent.postMessage({ ddbdBench: msg.type, ...msg }, "*");
+
 const params = (() => {
     // ddbdVia: how the page reaches DDBD in Serverless mode; ddbd: how the server reaches it in Server mode
     const d = { ...DEFAULTS };
+    if (EMBED) return d;
     try {
         return Object.assign(d, JSON.parse(localStorage.getItem(STORE) || "{}"));
     } catch {
@@ -37,6 +43,7 @@ const params = (() => {
     }
 })();
 function saveParams() {
+    if (EMBED) return;
     try {
         localStorage.setItem(STORE, JSON.stringify(params));
     } catch {
@@ -284,6 +291,7 @@ function status(text, live) {
     const s = $("#status");
     s.textContent = text;
     s.classList.toggle("live", !!live);
+    toDeck({ type: "status", text, live: !!live });
 }
 
 // ---------- the race ----------
@@ -803,6 +811,12 @@ async function init() {
     // DDBD's Web Admin, on DDBD's own port
     $("#adminLink").href = `http://127.0.0.1:${info.ddbd_port}/`;
     document.addEventListener("keydown", (e) => {
+        // inside the deck, its keys (next/previous slide, pause, full screen) go to the deck
+        if (EMBED && (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", "f", "F"].includes(e.key) || (e.key === " " && !e.target.closest("button, input, dialog")))) {
+            e.preventDefault();
+            toDeck({ type: "key", key: e.key });
+            return;
+        }
         if (e.target.closest && e.target.closest("button, input, dialog")) return;
         if (e.code === "Space" || e.code === "Enter") {
             e.preventDefault();
@@ -815,6 +829,32 @@ async function init() {
     renderSummary();
     await onParams();
     requestAnimationFrame(frame);
+    if (EMBED) {
+        document.body.classList.add("embed");
+        window.addEventListener("message", (e) => embedMessage(e));
+        // the wheel moves the deck's slides, except over a list that scrolls or the dialog
+        window.addEventListener(
+            "wheel",
+            (e) => {
+                if (e.target.closest(".term-body, dialog")) return;
+                e.preventDefault();
+                toDeck({ type: "wheel", dx: e.deltaX, dy: e.deltaY });
+            },
+            { passive: false },
+        );
+        toDeck({ type: "ready" });
+    }
+}
+
+// The deck's commands: run a race with the given databases in the two other lanes, or stop the race.
+async function embedMessage(e) {
+    const m = e.data;
+    if (e.source !== window.parent || !m || typeof m.ddbdBench !== "string") return;
+    if (run && run.active) stop();
+    if (m.ddbdBench !== "run") return;
+    for (const key of ["typical", "expert"]) if (m[key] === "pg" || m[key] === "mongo") params[key] = m[key];
+    await onParams();
+    start();
 }
 
 init().catch((e) => {
