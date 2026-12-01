@@ -1,6 +1,7 @@
 // Serverless mode: the race, run in a worker thread of this page so the timing is not held up by the page
 // drawing its terminals and chart. The worker signs in to DDBD and to the app server as the visitor, then
-// runs the three lanes at the same time, one query after another in each, and posts what it got.
+// the lanes take turns: each X goes to the three lanes one after another (the first lane changing every
+// round), and each lane's clock is the sum of its own query times. It posts what it got.
 "use strict";
 
 let cancelled = false;
@@ -64,41 +65,35 @@ self.onmessage = async (e) => {
     }
     if (cancelled) return;
     self.postMessage({ type: "phase", phase: "running" });
-    const t0 = performance.now();
     const buffers = Object.fromEntries(lanes.map((k) => [k, []]));
     const flush = () => {
         for (const k of lanes) if (buffers[k].length) self.postMessage({ type: "batch", lane: k, items: buffers[k].splice(0) });
     };
     const timer = setInterval(flush, 40);
     const ids = Object.fromEntries(lanes.map((k) => [k, []]));
+    const times = Object.fromEntries(lanes.map((k) => [k, []]));
+    const rows = Object.fromEntries(lanes.map((k) => [k, 0]));
+    const own = Object.fromEntries(lanes.map((k) => [k, 0]));
     let failed = null;
-    const results = await Promise.all(
-        lanes.map(async (key) => {
-            const times = [];
-            let rows = 0;
-            for (let i = 0; i < xs.length && !cancelled && !failed; i++) {
-                const s = performance.now();
-                let list;
-                try {
-                    list = await query[key](xs[i]);
-                } catch (err) {
-                    failed = err.message;
-                    break;
-                }
-                const end = performance.now();
-                times.push(end - s);
-                rows += list.length;
-                ids[key][i] = list.map((d) => d.record_id).join(",");
-                buffers[key].push({ i, x: xs[i], ms: end - s, t: end - t0, n: list.length, rows: list.slice(0, 20).map((d) => [d.data.num, d.collection.access_level, d.data.name, d.record_id]) });
+    for (let i = 0; i < xs.length && !cancelled && !failed; i++) {
+        for (let r = 0; r < lanes.length && !failed; r++) {
+            const key = lanes[(i + r) % lanes.length];
+            const s = performance.now();
+            let list;
+            try {
+                list = await query[key](xs[i]);
+            } catch (err) {
+                failed = err.message;
+                break;
             }
-            const sorted = [...times].sort((a, b) => a - b);
-            const q = (f) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))] : 0);
-            const stats = { lane: key, queries: times.length, rows, wall_ms: performance.now() - t0, median_ms: q(0.5), p95_ms: q(0.95) };
-            if (buffers[key].length) self.postMessage({ type: "batch", lane: key, items: buffers[key].splice(0) });
-            if (!cancelled && !failed) self.postMessage({ type: "lane-done", stats });
-            return stats;
-        }),
-    );
+            const ms = performance.now() - s;
+            times[key].push(ms);
+            rows[key] += list.length;
+            own[key] += ms;
+            ids[key][i] = list.map((d) => d.record_id).join(",");
+            buffers[key].push({ i, x: xs[i], ms, t: own[key], n: list.length, rows: list.slice(0, 20).map((d) => [d.data.num, d.collection.access_level, d.data.name, d.record_id]) });
+        }
+    }
     clearInterval(timer);
     flush();
     if (cancelled) return;
@@ -106,6 +101,13 @@ self.onmessage = async (e) => {
         self.postMessage({ type: "failure", message: failed });
         return;
     }
+    const results = lanes.map((key) => {
+        const sorted = [...times[key]].sort((a, b) => a - b);
+        const q = (f) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))] : 0);
+        return { lane: key, queries: times[key].length, rows: rows[key], wall_ms: own[key], median_ms: q(0.5), p95_ms: q(0.95) };
+    });
+    // finished in the order of their own total time
+    for (const st of [...results].sort((a, b) => a.wall_ms - b.wall_ms)) self.postMessage({ type: "lane-done", stats: st });
     const mismatches = {};
     for (const key of ["typical", "expert"]) {
         let bad = 0;

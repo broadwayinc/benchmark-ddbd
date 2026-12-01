@@ -92,49 +92,52 @@ async function race(p, send, isCancelled) {
     };
     const timer = setInterval(flush, FLUSH_MS);
     send("phase", { phase: "running", count: p.count });
-    const t0 = performance.now();
 
-    const results = await Promise.all(
-        lanes.map(async (l, k) => {
-            const times = [];
-            let rows = 0;
-            for (let i = 0; i < p.count; i++) {
-                if (isCancelled()) break;
-                const s = performance.now();
-                const docs = await l.engine.query({ tag: p.tag, cond: p.cond, level: p.level, limit: p.limit, x: xs[i] });
-                const e = performance.now();
-                times.push(e - s);
-                rows += docs.length;
-                ids[k][i] = docs.map((d) => d.record_id).join(",");
-                buffers[k].push({
-                    i,
-                    x: xs[i],
-                    ms: +(e - s).toFixed(3),
-                    t: +(e - t0).toFixed(1),
-                    // the page shows a few records per query: the first 20 and the count, so large pages do not
-                    // cost the server time in the middle of the race (every record is still checked below)
-                    n: docs.length,
-                    rows: docs.slice(0, 20).map((d) => [d.data.num, d.collection.access_level, d.data.name, d.record_id]),
-                });
-            }
-            const wall = performance.now() - t0;
-            const sorted = [...times].sort((a, b) => a - b);
-            const stats = {
-                lane: l.key,
-                db: l.engine.db,
-                variant: l.engine.variant,
-                queries: times.length,
-                rows,
-                wall_ms: wall,
-                median_ms: quantile(sorted, 0.5),
-                p95_ms: quantile(sorted, 0.95),
-                mean_ms: times.reduce((a, b) => a + b, 0) / (times.length || 1),
-            };
-            buffers[k].length && send("batch", { lane: l.key, items: buffers[k].splice(0) });
-            send("lane-done", stats);
-            return stats;
-        }),
-    );
+    // The lanes take turns, as in npm run bench: each X goes to the three lanes one after another, the first lane
+    // changing every round, so no database competes with another for the machine and a slower moment reaches all
+    // of them alike. Each lane's clock is its own: the sum of its own query times.
+    const times = lanes.map(() => []);
+    const rows = lanes.map(() => 0);
+    const own = lanes.map(() => 0);
+    for (let i = 0; i < p.count && !isCancelled(); i++) {
+        for (let r = 0; r < lanes.length; r++) {
+            const k = (i + r) % lanes.length;
+            const s = performance.now();
+            const docs = await lanes[k].engine.query({ tag: p.tag, cond: p.cond, level: p.level, limit: p.limit, x: xs[i] });
+            const ms = performance.now() - s;
+            times[k].push(ms);
+            rows[k] += docs.length;
+            own[k] += ms;
+            ids[k][i] = docs.map((d) => d.record_id).join(",");
+            buffers[k].push({
+                i,
+                x: xs[i],
+                ms: +ms.toFixed(3),
+                t: +own[k].toFixed(1),
+                // the page shows a few records per query: the first 20 and the count, so large pages do not
+                // cost the server time in the middle of the race (every record is still checked below)
+                n: docs.length,
+                rows: docs.slice(0, 20).map((d) => [d.data.num, d.collection.access_level, d.data.name, d.record_id]),
+            });
+        }
+    }
+    const results = lanes.map((l, k) => {
+        const sorted = [...times[k]].sort((a, b) => a - b);
+        return {
+            lane: l.key,
+            db: l.engine.db,
+            variant: l.engine.variant,
+            queries: times[k].length,
+            rows: rows[k],
+            wall_ms: own[k],
+            median_ms: quantile(sorted, 0.5),
+            p95_ms: quantile(sorted, 0.95),
+            mean_ms: times[k].reduce((a, b) => a + b, 0) / (times[k].length || 1),
+        };
+    });
+    flush();
+    // finished in the order of their own total time
+    if (!isCancelled()) for (const st of [...results].sort((a, b) => a.wall_ms - b.wall_ms)) send("lane-done", st);
     clearInterval(timer);
     flush();
     if (isCancelled()) return;

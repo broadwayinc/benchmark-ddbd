@@ -423,7 +423,7 @@ function onDone(r, d) {
         (bad === 0
             ? `<b>Same answers:</b> every one of the ${fmt(checked)} answers from ${esc(laneFull("typical"))} and ${esc(laneFull("expert"))} held exactly DDBD's records, in the same order.`
             : `<b>${fmt(bad)} of ${fmt(checked)} answers differed from DDBD's.</b>`) +
-        ` The same ${fmt(r.count)} random X values went to every lane, all three running at the same time` +
+        ` The same ${fmt(r.count)} random X values went to every lane, the lanes taking turns one query at a time (each lane's time is the sum of its own query times)` +
         (r.params.mode !== "serverless"
             ? r.params.ddbd === "http"
                 ? ". The benchmark server reached DDBD over HTTP."
@@ -545,7 +545,8 @@ function elapsedOf(r, key) {
     const L = r.lanes[key];
     if (L.stats) return L.stats.wall_ms;
     if (r.phase !== "running") return 0;
-    return performance.now() - r.t0;
+    // the lanes take turns, so a lane's clock is its own query time so far, sent with each answer
+    return L.points.length ? L.points[L.points.length - 1][0] : 0;
 }
 
 function frame() {
@@ -741,7 +742,8 @@ function renderAbout() {
         record JSON, the same bytes from all three databases.</p>
         <h3>The race</h3>
         <ul>
-            <li>Each lane gets the same list of random X values and sends one query at a time; the three lanes run at the same time.</li>
+            <li>Each lane gets the same list of random X values. The lanes take turns: each X goes to the three lanes one after another, the first lane changing every round, so no database competes with another for the machine.</li>
+            <li>A lane's time is the sum of its own query times. The chart draws each lane against its own time, and the lanes finish in the order of their total.</li>
             <li>Before the clock starts, every lane answers 20 queries to warm up.</li>
             <li>Time per query runs from sending the request to holding the decoded records, measured in this server.</li>
             <li>Every answer from PostgreSQL and MongoDB is compared with DDBD's: the same records in the same order.</li>
@@ -774,7 +776,7 @@ function renderAbout() {
             <li>Through the same route (every lane via the app server, or Server mode with DDBD over its socket): DDBD and PostgreSQL are close, and PostgreSQL is usually a little faster, most when the visitor may read everything. MongoDB is slower than both.</li>
             <li>DDBD's query is the same short JSON for every visitor and needs no index set-up. The expert SQL needs one sub-query per access level the visitor may read, and must list every level in use.</li>
         </ul>
-        <p>Machine: ${esc(info.machine.cpu || "")}, ${info.machine.cpus} CPUs, ${info.machine.memory_gb} GB memory. For a measurement where the databases take turns instead of racing, run <code>npm run bench</code>.</p>`;
+        <p>Machine: ${esc(info.machine.cpu || "")}, ${info.machine.cpus} CPUs, ${info.machine.memory_gb} GB memory. For more cases at once (six queries, every access level, both directions), run <code>npm run bench</code>.</p>`;
 }
 
 // ---------- start-up ----------

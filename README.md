@@ -1,7 +1,7 @@
 # DDBD benchmark screen
 
 A live benchmark for exhibitions, running on one computer (localhost). One screen, three lanes, the same
-question asked of three databases at the same time:
+question asked of three databases, taking turns:
 
 > the **100** records tagged **A** whose number is nearest above (or below) **X**, that **this visitor may read**
 
@@ -16,9 +16,12 @@ and MongoDB in the expert lane.
 | 2 | PostgreSQL or MongoDB | the **typical** query an app developer writes, with the access rule `level <= L` added by the app |
 | 3 | PostgreSQL or MongoDB | the **expert** query: one sub-query per access level the visitor may read, merged |
 
-Press **Start**. Each lane sends the same list of random X values, one query after another, while the
-three lanes run at the same time. The terminals print the records as they arrive, the chart draws queries
-answered over time, and the result table shows the median, p95 and total time of each lane. Every answer
+Press **Start**. Each lane gets the same list of random X values, and the lanes take turns: each X goes to
+the three lanes one after another, the first lane changing every round, so no database competes with
+another for the machine (as in `npm run bench`). A lane's time is the sum of its own query times. The
+terminals print the records as they arrive, the chart draws each lane's queries against its own time, and
+the result table shows the median, p95 and total time of each lane; the lanes finish in the order of that
+total. Every answer
 from lanes 2 and 3 is checked against DDBD's: the same records in the same order.
 
 ## Serverless mode (the default) and Server mode
@@ -221,8 +224,8 @@ times; run the screen and `npm run bench` there before quoting numbers.
 
 ## A measurement without the race
 
-On the screen the three lanes run at the same time, so they share the machine's CPUs. For numbers to quote,
-`npm run bench` lets the databases take turns instead: every X goes to all six queries (DDBD over its
+The screen takes turns between three lanes. For more cases at once, `npm run bench` takes turns between
+all six queries: every X goes to all six (DDBD over its
 socket and over HTTP, PostgreSQL typical and expert, MongoDB typical and expert) one at a time in a rotating order, for every visitor and both
 directions, and prints the median and p95 times. Results go to `data/bench-results.json`.
 
