@@ -22,10 +22,11 @@ let describes = null;
 let run = null;
 const ui = {};
 
-// The screen's defaults: 100 records per query, 500 queries per lane, public records, Serverless.
-const DEFAULTS = { tag: "A", cond: "gt", level: 0, count: 500, limit: 100, typical: "pg", expert: "pg", mode: "serverless", ddbdVia: "direct", ddbd: "socket" };
-// v4: the defaults changed, so a browser that used the screen before starts again from them
-const STORE = "ddbd-bench-params-v4";
+// The screen's defaults: 500 records per query, 1,000 queries per lane, public records, Serverless with DDBD called
+// directly, PostgreSQL in the typical (orange) lane and MongoDB in the expert lane.
+const DEFAULTS = { tag: "A", cond: "gt", level: 0, count: 1000, limit: 500, typical: "pg", expert: "mongo", mode: "serverless", ddbdVia: "direct", ddbd: "socket" };
+// v5: the defaults changed, so a browser that used the screen before starts again from them
+const STORE = "ddbd-bench-params-v5";
 
 // ?embed: shown inside the DDBD deck (ddbd.html). The deck starts the races (messages "run" and "stop") and hears
 // how they go ("ready", "status"); the page starts from the defaults and keeps no settings of its own.

@@ -6,8 +6,9 @@ question asked of three databases at the same time:
 > the **100** records tagged **A** whose number is nearest above (or below) **X**, that **this visitor may read**
 
 The first line of the screen sets the question: how many records each query asks for (10, 50, 100, 500 or
-1,000; 100 by default), the tag, and above or below X. The screen starts with 100 records per query, 500
-queries per lane, a visitor who may read 1%, and Serverless mode.
+1,000; 500 by default), the tag, and above or below X. The screen starts with 500 records per query, 1,000
+queries per lane, public records, and Serverless mode with DDBD called directly, PostgreSQL in the typical lane
+and MongoDB in the expert lane.
 
 | Lane | Database | Query |
 |---|---|---|
@@ -134,8 +135,8 @@ on 127.0.0.1 only here, so the admin opens on this computer only.
 
 The presentation `ddbd.html` shows this screen on its **05 · Live benchmark** slide (from
 `http://localhost:5173`, so run `npm start` first on the computer that shows the presentation; another
-address: `ddbd.html?bench=http://<host>:<port>/`). In auto play the slide runs two races with the screen's
-defaults, the other two lanes PostgreSQL and then MongoDB, waits 1.5 seconds after each and moves on. While
+address: `ddbd.html?bench=http://<host>:<port>/`). In auto play the slide runs one race with the screen's
+defaults (PostgreSQL and MongoDB in the other two lanes), waits 1 second after it finishes and moves on. While
 paused, press **Start** on the screen to run one yourself. Without the benchmark server the slide says how to
 start it and auto play moves on after 10 seconds.
 

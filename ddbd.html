@@ -141,6 +141,12 @@
             .track {
                 transition: transform 1s cubic-bezier(0.76, 0, 0.2, 1);
                 will-change: transform;
+                /* a column, so slide 1 can be laid out after the last one when auto play loops (CSS order) */
+                display: flex;
+                flex-direction: column;
+            }
+            .track > .slide {
+                flex: none;
             }
             .slide {
                 position: relative;
@@ -3963,10 +3969,7 @@
                     }
                     if (!playing) return;
                     const seconds = Number(slides[cur].dataset.duration) || 12;
-                    advanceTimer = setTimeout(() => {
-                        const next = (cur + 1) % N;
-                        go(next, next === 0);
-                    }, seconds * 1000);
+                    advanceTimer = setTimeout(goNext, seconds * 1000);
                 }
 
                 function updatePlaybackLabel() {
@@ -3983,8 +3986,8 @@
 
                 /* ---------- 05 live benchmark ---------- */
                 // The benchmark screen runs in the frame, from the benchmark server on this computer (npm start in
-                // benchmark-ddbd; ?bench=<address> points elsewhere). In auto play the deck runs two races, the
-                // other lanes PostgreSQL and then MongoDB, waits 1.5 s after each, and moves on.
+                // benchmark-ddbd; ?bench=<address> points elsewhere). In auto play the deck runs one race with the
+                // screen's defaults (PostgreSQL and MongoDB in the other lanes), waits 1 s and moves on.
                 const BENCH =
                     new URLSearchParams(location.search).get("bench") ||
                     "http://localhost:5173/";
@@ -3994,11 +3997,7 @@
                 const liveStage = document.getElementById("live-stage");
                 const liveOff = document.getElementById("live-off");
                 const liveState = document.getElementById("live-state");
-                const LIVE_PAUSE = 1500;
-                const LIVE_RUNS = [
-                    ["pg", "PostgreSQL과"],
-                    ["mongo", "MongoDB와"],
-                ];
+                const LIVE_PAUSE = 1000;
                 let liveReady = false,
                     liveSeq = 0,
                     liveWaiter = null,
@@ -4067,7 +4066,7 @@
                 });
 
                 // one race; done when the screen reports the race over (finished, failed or stopped)
-                function liveRun(db) {
+                function liveRun() {
                     return new Promise((resolve) => {
                         let started = false;
                         const done = () => {
@@ -4075,14 +4074,14 @@
                             liveWaiter = null;
                             resolve();
                         };
-                        const limit = setTimeout(done, 300000);
+                        const limit = setTimeout(done, 600000);
                         liveWaiter = (m) => {
                             if (m.cancel) done();
                             else if (m.live) started = true;
                             else if (started) done();
                         };
                         liveFrame.contentWindow.postMessage(
-                            { ddbdBench: "run", typical: db, expert: db },
+                            { ddbdBench: "run" },
                             benchOrigin,
                         );
                     });
@@ -4090,25 +4089,13 @@
 
                 async function liveAuto() {
                     const my = ++liveSeq;
-                    for (let k = 0; k < LIVE_RUNS.length; k++) {
-                        const [db, withName] = LIVE_RUNS[k];
-                        setLiveState(
-                            `${k + 1}/${LIVE_RUNS.length} · ${withName} 겨루는 중`,
-                            true,
-                        );
-                        await liveRun(db);
-                        if (my !== liveSeq) return;
-                        setLiveState(
-                            k + 1 < LIVE_RUNS.length
-                                ? `${withName}의 경주 끝 · 다음은 ${LIVE_RUNS[k + 1][1]}`
-                                : "두 경주 끝",
-                            false,
-                        );
-                        await new Promise((r) => setTimeout(r, LIVE_PAUSE));
-                        if (my !== liveSeq) return;
-                    }
-                    const next = (cur + 1) % N;
-                    go(next, next === 0);
+                    setLiveState("PostgreSQL, MongoDB와 겨루는 중", true);
+                    await liveRun();
+                    if (my !== liveSeq) return;
+                    setLiveState("경주 끝", false);
+                    await new Promise((r) => setTimeout(r, LIVE_PAUSE));
+                    if (my !== liveSeq) return;
+                    goNext();
                 }
 
                 // stop following the races; stopRace also stops the one running (leaving the slide)
@@ -4187,7 +4174,35 @@
                     }
                 }
 
-                function go(i, instant) {
+                // Auto play past the last slide: slide 1 is laid out after it (CSS order) and comes up from below like
+                // any next slide; when it is in place the deck is put back at the start without anything moving on
+                // screen. Nothing is moved in the page, so no animation restarts and the live frame does not reload.
+                let wrapTimer = null;
+                function goNext() {
+                    if (cur < N - 1) return go(cur + 1);
+                    if (getComputedStyle(track).transitionDuration === "0s")
+                        return go(0, true); // reduced motion: no slide
+                    slides[0].style.order = "1";
+                    track.style.transition = "none";
+                    track.style.transform = `translateY(${-(N - 2) * 100}vh)`;
+                    void track.offsetWidth;
+                    track.style.transition = "";
+                    go(0, false, N - 1);
+                    wrapTimer = setTimeout(endWrap, 1050);
+                }
+                function endWrap() {
+                    if (wrapTimer === null) return;
+                    clearTimeout(wrapTimer);
+                    wrapTimer = null;
+                    slides[0].style.order = "";
+                    track.style.transition = "none";
+                    track.style.transform = `translateY(${-cur * 100}vh)`;
+                    void track.offsetWidth;
+                    track.style.transition = "";
+                }
+
+                function go(i, instant, at) {
+                    endWrap(); // a move during the loop's slide starts from slide 1 in its usual place
                     i = Math.max(0, Math.min(N - 1, i));
                     if (i === cur) return;
                     const prev = cur;
@@ -4196,7 +4211,7 @@
                     if (instant) {
                         track.style.transition = "none";
                     }
-                    track.style.transform = `translateY(${-i * 100}vh)`;
+                    track.style.transform = `translateY(${-(at ?? i) * 100}vh)`;
                     if (instant) {
                         void track.offsetWidth;
                         track.style.transition = "";
@@ -4337,6 +4352,7 @@
 
                 // keep the stage on the current slide when the window size changes
                 window.addEventListener("resize", () => {
+                    endWrap();
                     track.style.transition = "none";
                     track.style.transform = `translateY(${-cur * 100}vh)`;
                     void track.offsetWidth;
