@@ -115,6 +115,10 @@ $ npm run setup        # makes the 1,000,000 records and loads them into all thr
 `Done. Start the benchmark screen with: npm start`. It can be run again at any time: it starts from empty
 data and makes the same records again. Another size: `npm run setup -- 100000`.
 
+After loading, each database is settled before anything is measured: PostgreSQL gets `VACUUM ANALYZE` and
+`CHECKPOINT`, and DDBD gets `ddbd admin compact`, which rewrites its files into one sorted run (DDBD 0.4.5 or
+newer; an older DDBD skips it and says so).
+
 ## 3. Run
 
 ```bash
@@ -180,7 +184,7 @@ DDBD needs no index set-up: the writer names the index (`num`) and the tag when 
 
 ## What to expect
 
-Measured with DDBD 0.4.3, PostgreSQL 16.2 and MongoDB 8.0.4 on a 2-CPU Linux machine. A laptop gives other
+Measured with DDBD 0.4.5, PostgreSQL 16.2 and MongoDB 8.0.4 on a 2-CPU Linux machine. A laptop gives other
 times; run the screen and `npm run bench` there before quoting numbers.
 
 - **Serverless, DDBD Direct**: DDBD answers the page itself, while PostgreSQL and MongoDB answer through the
@@ -192,16 +196,17 @@ times; run the screen and `npm run bench` there before quoting numbers.
 
   | Records | DDBD socket | DDBD HTTP | PostgreSQL typical | PostgreSQL expert | MongoDB typical | MongoDB expert |
   |---|---|---|---|---|---|---|
-  | Public | 2.46 / 2.30 | 3.59 / 2.93 | 2.47 / 2.05 | 2.39 / 1.97 | 4.31 / 3.60 | 4.55 / 3.63 |
-  | Access 1 | 3.26 / 2.62 | 4.80 / 4.14 | 4.18 / 3.75 | 3.54 / 2.82 | 7.28 / 6.33 | 7.52 / 6.44 |
-  | Access 2 | 2.82 / 2.13 | 4.47 / 2.93 | 2.92 / 2.13 | 3.14 / 2.37 | 7.30 / 5.16 | 8.06 / 5.47 |
-  | Access 3 | 2.29 / 2.42 | 3.47 / 3.31 | 2.26 / 2.27 | 2.89 / 2.74 | 3.93 / 3.80 | 7.19 / 7.03 |
+  | Public | 1.28 / 1.56 | 2.08 / 2.22 | 1.42 / 1.52 | 1.31 / 1.40 | 3.05 / 2.99 | 3.10 / 3.18 |
+  | Access 1 | 1.74 / 1.89 | 2.60 / 2.74 | 2.51 / 2.35 | 1.91 / 1.83 | 4.98 / 4.90 | 4.81 / 4.74 |
+  | Access 2 | 1.71 / 1.93 | 2.43 / 2.69 | 1.66 / 1.81 | 2.00 / 2.04 | 4.84 / 5.19 | 5.33 / 5.61 |
+  | Access 3 | 1.71 / 2.36 | 2.32 / 3.34 | 1.49 / 2.03 | 1.82 / 2.31 | 3.06 / 4.08 | 5.75 / 7.78 |
 
-  Over its socket DDBD answers about 1 ms sooner than over HTTP. At Public, where nobody checks anything, DDBD
-  and PostgreSQL answer in about the same time and MongoDB takes about 1.7 times as long. At Access 1 to 3 DDBD
-  also checks the session and every record, and still beats MongoDB everywhere and PostgreSQL's typical query
-  at Access 1; elsewhere it is within about 0.3 ms of PostgreSQL. (This machine was busy during the run, so
-  all times are higher than on a quiet one; the databases take turns, so they are compared fairly.)
+  Over its socket DDBD answers about 0.8 ms sooner than over HTTP. At Public, where nobody checks anything, DDBD
+  answers sooner than PostgreSQL above X (1.28 against 1.42 and 1.31 ms) and about the same or a little later below
+  X (1.56 against 1.52 and 1.40 ms); MongoDB takes about twice as long. With 10,000 and 100,000 records DDBD is the
+  fastest at Public both ways. At Access 1 to 3 DDBD also checks the session and every record, and still beats
+  MongoDB everywhere and PostgreSQL's typical query at Access 1 (1.74 against 2.51 ms); elsewhere it is within
+  about 0.3 ms of PostgreSQL.
 - **What each database checks**: on every request DDBD itself checks who is asking (the session or agent key,
   and the caller's level) and whether each record may be read by them, and its times include both. PostgreSQL
   and MongoDB check neither: the app connects once with one database account, checks the visitor itself and

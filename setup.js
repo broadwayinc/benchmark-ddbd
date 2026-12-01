@@ -219,11 +219,17 @@ async function main() {
     load.mongo = await loadMongo();
 
     // Let DDBD settle: a fresh load leaves RocksDB sorting the new data into place in the background,
-    // which would slow the first queries down. Restart it and wait until it is idle.
+    // which would slow the first queries down. Restart it, wait until it is idle, then compact it: DDBD's
+    // counterpart of the VACUUM ANALYZE and CHECKPOINT PostgreSQL got after its load (DDBD 0.4.5 or newer).
     console.log("  Letting DDBD finish sorting the fresh data into place...");
     await P.stopDdbd();
     await P.startDdbd();
     await P.waitDdbdIdle();
+    try {
+        process.stdout.write("  " + P.ddbdAdmin(["compact"]).trim().split("\n").pop() + "\n");
+    } catch (e) {
+        console.log("  (This DDBD has no compact command, so its files stay as loaded: use DDBD 0.4.5 or newer.)");
+    }
 
     // Counts per tag and level, for the screen.
     const counts = {};
