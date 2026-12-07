@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>DDBD Benchmark</title>
+        <title data-ko="DDBD 벤치마크">DDBD Benchmark</title>
         <link rel="stylesheet" href="app.css" />
     </head>
     <body>
@@ -22,51 +22,51 @@
             <div class="brand">
                 <svg class="mark" aria-hidden="true"><use href="#ddmark" /></svg>
                 <div>
-                    <h1>DDBD Benchmark</h1>
-                    <p class="sub" id="dataset">Loading the data set...</p>
+                    <h1 data-ko="DDBD 벤치마크">DDBD Benchmark</h1>
+                    <p class="sub" id="dataset" data-ko="데이터 세트를 불러오는 중...">Loading the data set...</p>
                 </div>
             </div>
             <div class="top-actions">
-                <a class="ghost" id="adminLink" target="_blank" rel="noopener" title="DDBD's own admin: records, users, settings, the live log">DDBD Web Admin<span class="ext" aria-hidden="true">&#8599;</span></a>
-                <button class="ghost" id="fairness" type="button">How the test works</button>
+                <a class="ghost" id="adminLink" target="_blank" rel="noopener" title="DDBD's own admin: records, users, settings, the live log" data-ko-title="DDBD 자체 관리 화면: 레코드, 사용자, 설정, 실시간 로그">DDBD Web Admin<span class="ext" aria-hidden="true">&#8599;</span></a>
+                <button class="ghost" id="fairness" type="button" data-ko="테스트 방식">How the test works</button>
             </div>
         </header>
 
-        <section class="controls" aria-label="Query">
+        <section class="controls" aria-label="Query" data-ko-aria-label="쿼리">
             <div class="sentence">
-                <span class="word">Find</span>
-                <div class="seg" id="limit" role="radiogroup" aria-label="Records per query"></div>
-                <span class="word">records tagged</span>
-                <div class="seg" id="tag" role="radiogroup" aria-label="Tag"></div>
-                <span class="word">with a number</span>
-                <div class="seg" id="cond" role="radiogroup" aria-label="Condition">
-                    <button type="button" data-v="gt" title="bigger than X, nearest first">&gt; X</button>
-                    <button type="button" data-v="lt" title="smaller than X, nearest first">&lt; X</button>
+                <span class="word" data-ko="찾을 레코드">Find</span>
+                <div class="seg" id="limit" role="radiogroup" aria-label="Records per query" data-ko-aria-label="쿼리당 레코드 수"></div>
+                <span class="word" data-ko="개 · 태그">records tagged</span>
+                <div class="seg" id="tag" role="radiogroup" aria-label="Tag" data-ko-aria-label="태그"></div>
+                <span class="word" data-ko="· 숫자">with a number</span>
+                <div class="seg" id="cond" role="radiogroup" aria-label="Condition" data-ko-aria-label="조건">
+                    <button type="button" data-v="gt" title="bigger than X, nearest first" data-ko-title="X보다 큰 값, 가까운 순">&gt; X</button>
+                    <button type="button" data-v="lt" title="smaller than X, nearest first" data-ko-title="X보다 작은 값, 가까운 순">&lt; X</button>
                 </div>
                 <span class="word" id="readable">that the visitor may read</span>
             </div>
             <div class="row2">
                 <div class="field">
-                    <span class="label">Mode</span>
-                    <div class="seg" id="mode" role="radiogroup" aria-label="Where the queries are sent from">
-                        <button type="button" data-v="serverless" title="This page sends the queries: straight to DDBD, and through an app server to PostgreSQL and MongoDB">Serverless</button>
-                        <button type="button" data-v="server" title="The benchmark server sends every query, straight to each database">Server</button>
+                    <span class="label" data-ko="모드">Mode</span>
+                    <div class="seg" id="mode" role="radiogroup" aria-label="Where the queries are sent from" data-ko-aria-label="쿼리를 보내는 곳">
+                        <button type="button" data-v="serverless" title="This page sends the queries: straight to DDBD, and through an app server to PostgreSQL and MongoDB" data-ko-title="이 페이지가 쿼리를 보냅니다: DDBD로는 직접, PostgreSQL과 MongoDB로는 앱 서버를 거쳐" data-ko="서버리스">Serverless</button>
+                        <button type="button" data-v="server" title="The benchmark server sends every query, straight to each database" data-ko-title="벤치마크 서버가 모든 쿼리를 각 데이터베이스로 직접 보냅니다" data-ko="서버">Server</button>
                     </div>
                 </div>
                 <div class="field">
-                    <span class="label">Records</span>
-                    <div class="seg" id="level" role="radiogroup" aria-label="Which records: public, or what a visitor signed in at access level 1, 2 or 3 may read"></div>
+                    <span class="label" data-ko="레코드">Records</span>
+                    <div class="seg" id="level" role="radiogroup" aria-label="Which records: public, or what a visitor signed in at access level 1, 2 or 3 may read" data-ko-aria-label="읽는 레코드: 공개 레코드, 또는 접근 레벨 1, 2, 3으로 로그인한 방문자가 읽을 수 있는 레코드"></div>
                 </div>
                 <div class="field">
-                    <span class="label">Queries per lane</span>
-                    <div class="seg" id="count" role="radiogroup" aria-label="Queries per lane">
+                    <span class="label" data-ko="레인당 쿼리 수">Queries per lane</span>
+                    <div class="seg" id="count" role="radiogroup" aria-label="Queries per lane" data-ko-aria-label="레인당 쿼리 수">
                         <button type="button" data-v="200">200</button>
                         <button type="button" data-v="500">500</button>
                         <button type="button" data-v="1000">1,000</button>
                     </div>
                 </div>
                 <p class="scope" id="scope"></p>
-                <button class="start" id="start" type="button"><span class="tri" aria-hidden="true"></span><span id="startText">Start</span></button>
+                <button class="start" id="start" type="button"><span class="tri" aria-hidden="true"></span><span id="startText" data-ko="시작">Start</span></button>
             </div>
         </section>
 
@@ -75,20 +75,20 @@
         <section class="bottom">
             <div class="chart-card">
                 <div class="card-head">
-                    <h2>Race: queries answered against each lane's own time</h2>
+                    <h2 data-ko="레이스: 레인별 자체 시간 대비 응답한 쿼리 수">Race: queries answered against each lane's own time</h2>
                     <div class="legend" id="legend"></div>
                 </div>
                 <div class="chart-wrap" id="chartWrap">
-                    <canvas id="chart" aria-label="Queries answered over time, one line per lane"></canvas>
+                    <canvas id="chart" aria-label="Queries answered over time, one line per lane" data-ko-aria-label="시간에 따른 응답 쿼리 수, 레인마다 선 하나"></canvas>
                     <div class="tip" id="tip" hidden></div>
-                    <p class="chart-empty" id="chartEmpty">Press Start. Each line climbs as its database answers.</p>
+                    <p class="chart-empty" id="chartEmpty" data-ko="시작을 누르세요. 데이터베이스가 응답할수록 각 선이 올라갑니다.">Press Start. Each line climbs as its database answers.</p>
                 </div>
             </div>
             <div class="summary-card">
-                <div class="card-head"><h2>Result</h2><span class="status" id="status">Ready</span></div>
+                <div class="card-head"><h2 data-ko="결과">Result</h2><span class="status" id="status" data-ko="준비">Ready</span></div>
                 <table class="summary" id="summary">
                     <thead>
-                        <tr><th>Lane</th><th>Median</th><th>p95</th><th>All queries</th><th></th></tr>
+                        <tr><th data-ko="레인">Lane</th><th data-ko="중앙값">Median</th><th>p95</th><th data-ko="전체 쿼리">All queries</th><th></th></tr>
                     </thead>
                     <tbody></tbody>
                 </table>
@@ -98,9 +98,9 @@
 
         <dialog id="about">
             <form method="dialog">
-                <h2>How the test works</h2>
+                <h2 data-ko="테스트 방식">How the test works</h2>
                 <div id="aboutBody"></div>
-                <button class="ghost" type="submit">Close</button>
+                <button class="ghost" type="submit" data-ko="닫기">Close</button>
             </form>
         </dialog>
 
@@ -112,25 +112,25 @@
                         <h2 class="lane-name"></h2>
                         <p class="lane-kind"></p>
                     </div>
-                    <div class="seg small db-pick" role="radiogroup" aria-label="Database">
+                    <div class="seg small db-pick" role="radiogroup" aria-label="Database" data-ko-aria-label="데이터베이스">
                         <button type="button" data-v="pg">PostgreSQL</button>
                         <button type="button" data-v="mongo">MongoDB</button>
                     </div>
                 </div>
-                <p class="lane-path" aria-label="Where the query goes"></p>
+                <p class="lane-path" aria-label="Where the query goes" data-ko-aria-label="쿼리가 가는 경로"></p>
                 <div class="stats">
                     <div class="big"><span class="elapsed">0.00</span><small>s</small></div>
-                    <div class="kv"><span>median</span><b class="median">-</b></div>
-                    <div class="kv"><span>queries</span><b class="done">0</b></div>
-                    <div class="kv"><span>records</span><b class="rows">0</b></div>
+                    <div class="kv"><span data-ko="중앙값">median</span><b class="median">-</b></div>
+                    <div class="kv"><span data-ko="쿼리">queries</span><b class="done">0</b></div>
+                    <div class="kv"><span data-ko="레코드">records</span><b class="rows">0</b></div>
                 </div>
                 <div class="bar"><i></i></div>
                 <details class="code" open>
-                    <summary><span class="code-label">Query</span><span class="code-lines"></span></summary>
+                    <summary><span class="code-label" data-ko="쿼리">Query</span><span class="code-lines"></span></summary>
                     <pre><code></code></pre>
                     <p class="code-note"></p>
                 </details>
-                <div class="term" aria-label="Fetched records">
+                <div class="term" aria-label="Fetched records" data-ko-aria-label="가져온 레코드">
                     <div class="term-head"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="term-title"></span></div>
                     <pre class="term-body"></pre>
                 </div>
